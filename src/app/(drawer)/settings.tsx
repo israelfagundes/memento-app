@@ -17,6 +17,7 @@ import { Sheet, type SheetOption } from '@/ui/Sheet';
 const REASON: Record<string, string> = {
   auth: 'Chave recusada pela OpenAI.',
   network: 'Sem conexão para testar.',
+  timeout: 'A OpenAI não respondeu a tempo. Tente de novo.',
   rate_limit: 'Limite de uso atingido; a chave parece válida.',
   server: 'A OpenAI não respondeu. Tente de novo.',
   bad_response: 'Resposta inesperada da OpenAI.',

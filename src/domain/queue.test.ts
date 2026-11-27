@@ -316,3 +316,38 @@ test('runOnce concorrente devolve o último motivo de pausa (o aviso não some)'
   release();
   expect((await running).paused).toBe(null);
 });
+
+test('timeout conta como tentativa (com backoff) e não pausa a fila como "sem conexão"', async () => {
+  const llm = fakeLLM({
+    structured: () => {
+      throw new AiError('timeout', 'sem resposta em 60 s');
+    },
+  });
+  const ai = clients({ llm });
+  const p = createProcessor({ db, ai: () => ai, now });
+  const n = await createNote(db, { source: 'text', text: 'x' });
+  await p.submitNote(n.id);
+  expect(await p.runOnce()).toEqual({ processed: 0, attempted: 1, paused: null });
+  expect((await jobs())[0].attempts).toBe(1);
+  for (const d of [30_000, 60_000, 120_000, 240_000]) {
+    advance(d);
+    await p.runOnce();
+  }
+  expect((await getNote(db, n.id))!.status).toBe('failed');
+});
+
+test('transcrição recebe a duração do áudio', async () => {
+  const seen: unknown[] = [];
+  const transcriber = {
+    async transcribe(_uri: string, opts?: { durationMs?: number }) {
+      seen.push(opts?.durationMs);
+      return 'oi';
+    },
+  };
+  const ai = clients({ transcriber });
+  const p = createProcessor({ db, ai: () => ai, now });
+  const n = await createNote(db, { source: 'voice', audioPath: 'file:///a.m4a', audioDurationMs: 42_000 });
+  await p.submitNote(n.id);
+  await p.runOnce();
+  expect(seen).toEqual([42_000]);
+});

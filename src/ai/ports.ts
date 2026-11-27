@@ -7,7 +7,8 @@ export type LlmMessage =
 export type ToolDef = { name: string; description: string; parameters: object };
 export type LlmChunk = { type: 'text'; text: string } | { type: 'tool_call'; call: ToolCall };
 
-export type AiErrorKind = 'auth' | 'rate_limit' | 'network' | 'server' | 'bad_response';
+/** network = sem conexão (espera de graça); timeout = conectado mas sem resposta a tempo (conta como tentativa). */
+export type AiErrorKind = 'auth' | 'rate_limit' | 'network' | 'timeout' | 'server' | 'bad_response';
 
 export class AiError extends Error {
   constructor(
@@ -20,7 +21,8 @@ export class AiError extends Error {
 }
 
 export interface Transcriber {
-  transcribe(audioUri: string): Promise<string>;
+  /** durationMs ajusta o tempo limite ao tamanho do áudio. */
+  transcribe(audioUri: string, opts?: { durationMs?: number }): Promise<string>;
 }
 
 export interface Embedder {

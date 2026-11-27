@@ -1,5 +1,5 @@
 // Agente do chat: conversa com as notas usando ferramentas (spec §4.3).
-import type { Embedder, LLM, LlmMessage, ToolCall } from '@/ai/ports';
+import { AiError, type Embedder, type LLM, type LlmMessage, type ToolCall } from '@/ai/ports';
 import type { SqlDb } from '@/db/types';
 import { newId } from '@/lib/id';
 import { nowIso, weekdayPt } from '@/lib/time';
@@ -177,13 +177,24 @@ export async function* sendMessage(d: ChatDeps, a: { conversationId: string | nu
       const allowTools = round < MAX_TOOL_ROUNDS;
       let roundText = '';
       const calls: ToolCall[] = [];
-      for await (const chunk of d.llm.chat({ system, messages, ...(allowTools ? { tools: TOOL_DEFS } : {}) })) {
-        if (chunk.type === 'text') {
-          roundText += chunk.text;
-          fullText += chunk.text;
-          yield { type: 'delta', text: chunk.text };
-        } else if (allowTools) {
-          calls.push(chunk.call);
+      // Timeout antes de chegar qualquer coisa: tenta a rodada de novo uma vez (nada foi mostrado, não duplica).
+      for (let attempt = 0; ; attempt++) {
+        let received = false;
+        try {
+          for await (const chunk of d.llm.chat({ system, messages, ...(allowTools ? { tools: TOOL_DEFS } : {}) })) {
+            received = true;
+            if (chunk.type === 'text') {
+              roundText += chunk.text;
+              fullText += chunk.text;
+              yield { type: 'delta', text: chunk.text };
+            } else if (allowTools) {
+              calls.push(chunk.call);
+            }
+          }
+          break;
+        } catch (err) {
+          if (err instanceof AiError && err.kind === 'timeout' && !received && attempt === 0) continue;
+          throw err;
         }
       }
       if (!calls.length) break;

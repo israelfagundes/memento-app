@@ -3,7 +3,7 @@ import type { ChatMsg, Embedder, LLM, LlmChunk, LlmMessage, ToolDef, Transcriber
 
 export function fakeTranscriber(map: Record<string, string> | ((uri: string) => Promise<string>)): Transcriber {
   return {
-    async transcribe(uri) {
+    async transcribe(uri: string, _opts?: { durationMs?: number }) {
       if (typeof map === 'function') return map(uri);
       if (!(uri in map)) throw new Error(`fakeTranscriber: uri desconhecida ${uri}`);
       return map[uri];

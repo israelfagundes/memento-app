@@ -47,17 +47,17 @@ describe('timeouts', () => {
   beforeEach(() => jest.useFakeTimers());
   afterEach(() => jest.useRealTimers());
 
-  test('requisição pendurada vira AiError(network) depois do timeout', async () => {
+  test('requisição pendurada vira AiError(timeout) depois do timeout', async () => {
     const hanging = ((_u: string, init: RequestInit) =>
       new Promise((_r, reject) => init.signal?.addEventListener('abort', () => reject(new Error('aborted'))))) as unknown as typeof fetch;
     const p = openaiFetch(hanging, 'k', '/v1/x', {}, 5_000).catch((e) => e);
     await jest.advanceTimersByTimeAsync(5_001);
     const err = await p;
     expect(err).toBeInstanceOf(AiError);
-    expect(err.kind).toBe('network');
+    expect(err.kind).toBe('timeout');
   });
 
-  test('stream parado no meio vira AiError(network) depois do timeout de inatividade', async () => {
+  test('stream parado no meio vira AiError(timeout) depois do timeout de inatividade', async () => {
     const enc = new TextEncoder();
     let first = true;
     const body = new ReadableStream<Uint8Array>({
@@ -77,6 +77,6 @@ describe('timeouts', () => {
     const err = await p;
     expect(events).toEqual(['{"a":1}']);
     expect(err).toBeInstanceOf(AiError);
-    expect(err.kind).toBe('network');
+    expect(err.kind).toBe('timeout');
   });
 });

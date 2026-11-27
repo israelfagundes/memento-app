@@ -5,6 +5,11 @@ export const TRANSCRIBE_MODEL = 'gpt-transcribe';
 export const EMBED_MODEL = 'text-embedding-3-small';
 export const DEFAULT_CHAT_MODEL = 'gpt-6-luna';
 
+/** Tempo limite da transcrição: 60 s + 30 s por minuto de áudio (120 s se a duração for desconhecida). */
+export function transcribeTimeoutMs(durationMs?: number | null): number {
+  return durationMs ? 60_000 + Math.ceil((durationMs / 60_000) * 30_000) : 120_000;
+}
+
 /** Modelos de raciocínio exigem reasoning_effort 'none' para function calling no Chat Completions. */
 function reasoningParams(model: string): Record<string, string> {
   return /^(gpt-5|gpt-6|o\d)/.test(model) ? { reasoning_effort: 'none' } : {};
@@ -50,14 +55,19 @@ export function createOpenAI(cfg: {
 
   return {
     transcriber: {
-      async transcribe(audioUri) {
+      async transcribe(audioUri, opts) {
         const form = new FormData();
         form.append('file', { uri: audioUri, name: 'audio.m4a', type: 'audio/mp4' } as unknown as Blob);
         form.append('model', TRANSCRIBE_MODEL);
         form.append('languages[]', 'pt');
         const upload = cfg.uploadFetchImpl ?? globalThis.fetch;
-        // Upload de até 5 min de áudio: mais folga que as chamadas JSON.
-        const res = await openaiFetch(upload, cfg.apiKey, '/v1/audio/transcriptions', { method: 'POST', body: form }, 120_000);
+        const res = await openaiFetch(
+          upload,
+          cfg.apiKey,
+          '/v1/audio/transcriptions',
+          { method: 'POST', body: form },
+          transcribeTimeoutMs(opts?.durationMs),
+        );
         const json = (await res.json()) as { text?: unknown };
         if (typeof json.text !== 'string') throw new AiError('bad_response', 'transcrição sem texto');
         return json.text.trim();

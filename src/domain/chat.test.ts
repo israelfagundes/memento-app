@@ -178,3 +178,55 @@ test('deleteConversation apaga mensagens', async () => {
   expect(await listConversations(db)).toEqual([]);
   expect(await db.all('SELECT * FROM messages')).toEqual([]);
 });
+
+test('timeout antes do primeiro texto: tenta a rodada de novo uma vez', async () => {
+  let calls = 0;
+  const llm: LLM = {
+    structured: async () => {
+      throw new Error('n/a');
+    },
+    async *chat() {
+      calls++;
+      if (calls === 1) throw new AiError('timeout', 'sem resposta');
+      yield { type: 'text', text: 'ok' };
+    },
+  };
+  const events = await collect(sendMessage({ db, llm, embedder, processor, now }, { conversationId: null, text: 'x' }));
+  expect(calls).toBe(2);
+  expect((events.at(-1) as Extract<ChatEvent, { type: 'done' }>).message.content).toBe('ok');
+});
+
+test('timeout depois de texto parcial não repete (evita duplicar) e relança', async () => {
+  let calls = 0;
+  const llm: LLM = {
+    structured: async () => {
+      throw new Error('n/a');
+    },
+    async *chat() {
+      calls++;
+      yield { type: 'text', text: 'Começ' };
+      throw new AiError('timeout', 'parou');
+    },
+  };
+  await expect(collect(sendMessage({ db, llm, embedder, processor, now }, { conversationId: null, text: 'x' }))).rejects.toMatchObject({
+    kind: 'timeout',
+  });
+  expect(calls).toBe(1);
+});
+
+test('dois timeouts seguidos antes do texto: desiste e relança', async () => {
+  let calls = 0;
+  const llm: LLM = {
+    structured: async () => {
+      throw new Error('n/a');
+    },
+    async *chat() {
+      calls++;
+      throw new AiError('timeout', 'sem resposta');
+    },
+  };
+  await expect(collect(sendMessage({ db, llm, embedder, processor, now }, { conversationId: null, text: 'x' }))).rejects.toMatchObject({
+    kind: 'timeout',
+  });
+  expect(calls).toBe(2);
+});

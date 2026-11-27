@@ -27,6 +27,7 @@ type Item =
 const ERROR_TEXT: Record<string, string> = {
   auth: 'A chave da OpenAI foi recusada. Confira em Configurações.',
   network: 'Sem conexão. Tente de novo quando a rede voltar.',
+  timeout: 'A OpenAI demorou demais para responder. Tente de novo.',
   rate_limit: 'Limite de uso da OpenAI atingido. Tente em instantes.',
 };
 

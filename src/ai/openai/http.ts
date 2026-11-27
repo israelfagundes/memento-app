@@ -19,8 +19,9 @@ export async function openaiFetch(
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
+      // Rejeita antes de abortar: senão o fetch abortado ganha a corrida com um erro genérico.
+      reject(new AiError('timeout', `sem resposta em ${Math.round(timeoutMs / 1000)} s`));
       controller.abort();
-      reject(new AiError('network', `sem resposta em ${Math.round(timeoutMs / 1000)} s`));
     }, timeoutMs);
   });
   let res: Response;
@@ -82,7 +83,7 @@ export async function* readSse(res: Response, idleMs: number = DEFAULT_TIMEOUT_M
   for (;;) {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const idle = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new AiError('network', 'a resposta parou de chegar')), idleMs);
+      timer = setTimeout(() => reject(new AiError('timeout', 'a resposta parou de chegar')), idleMs);
     });
     let chunk: ReadableStreamReadResult<Uint8Array>;
     try {

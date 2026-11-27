@@ -77,7 +77,9 @@ export function createProcessor(deps: ProcessorDeps) {
     await setNoteFields(db, note.id, { status: 'processing' });
 
     if (job.step === 'transcribe') {
-      const text = note.audioPath ? (await ai.transcriber.transcribe(note.audioPath)).trim() : '';
+      const text = note.audioPath
+        ? (await ai.transcriber.transcribe(note.audioPath, { durationMs: note.audioDurationMs ?? undefined })).trim()
+        : '';
       if (!(await jobAlive(job.id))) return;
       if (!text) {
         await db.transaction(async (tx) => {

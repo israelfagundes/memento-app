@@ -177,3 +177,28 @@ test('transcribe usa o fetch global (multipart com {uri}), nunca o fetch de stre
     globalThis.fetch = original;
   }
 });
+
+describe('timeout da transcrição proporcional ao áudio', () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  const hanging = ((_u: string, init: RequestInit) =>
+    new Promise((_r, reject) => init.signal?.addEventListener('abort', () => reject(new Error('aborted'))))) as unknown as typeof fetch;
+
+  test('áudio de 5 min tem 60 s + 30 s/min = 210 s', async () => {
+    const ai = createOpenAI({ apiKey: 'k', chatModel: 'm', fetchImpl: hanging, uploadFetchImpl: hanging });
+    let settled = false;
+    const p = ai.transcriber.transcribe('file:///a.m4a', { durationMs: 300_000 }).catch((e) => ((settled = true), e));
+    await jest.advanceTimersByTimeAsync(200_000);
+    expect(settled).toBe(false);
+    await jest.advanceTimersByTimeAsync(10_001);
+    expect((await p).kind).toBe('timeout');
+  });
+
+  test('sem duração conhecida usa 120 s', async () => {
+    const ai = createOpenAI({ apiKey: 'k', chatModel: 'm', fetchImpl: hanging, uploadFetchImpl: hanging });
+    const p = ai.transcriber.transcribe('file:///a.m4a').catch((e) => e);
+    await jest.advanceTimersByTimeAsync(120_001);
+    expect((await p).kind).toBe('timeout');
+  });
+});
