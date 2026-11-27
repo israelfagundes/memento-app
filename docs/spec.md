@@ -67,7 +67,7 @@ Migrações versionadas com `PRAGMA user_version`.
 Para cada nota: `transcribe` (só voz) → `extract` → `embed`.
 
 - A fila é persistida na tabela `jobs` e roda quando o app está aberto e há rede (`expo-network`). Novas tentativas com backoff exponencial (até 5). Depois disso a nota fica `failed`, com um botão "tentar de novo".
-- **Transcrição:** `gpt-4o-transcribe`, com `language: "pt"`.
+- **Transcrição:** `gpt-transcribe`, com `languages: ["pt"]`. Os modelos `gpt-4o-transcribe` e `whisper-1` estão descontinuados desde out/2026.
 - **Extração:** uma chamada ao LLM com *structured outputs* (JSON Schema). A entrada é o texto da nota, mais `created_at` com dia da semana e fuso do aparelho. A saída:
   ```json
   {
@@ -88,7 +88,7 @@ O chat é uma **forma de interagir com as notas**, não só de fazer perguntas. 
 
 - Acessado pelo drawer (☰) em **"Conversar"**. Lista de conversas no estilo do ChatGPT e uma barra de composição com texto e voz (o mesmo gesto; a voz é transcrita e enviada como mensagem, **nunca vira nota por si só**).
 - **Escopo: só as notas.** O chat responde e trabalha **apenas a partir das notas**: pode responder, resumir, comparar, redigir textos a partir delas e propor alterações. Pedidos sem relação com as notas ("qual a capital da Austrália?") são recusados com uma frase curta. Conhecimento geral só entra como apoio a uma tarefa sobre as notas.
-- **Agente com ferramentas** (function calling da OpenAI, com o modelo configurável e padrão `gpt-4.1-mini` ou o mini atual). Em cada mensagem do usuário, o LLM roda num loop de no máximo 6 rodadas de ferramentas e depois responde em streaming.
+- **Agente com ferramentas** (function calling da OpenAI via Chat Completions com `reasoning_effort: "none"`; modelo configurável, padrão `gpt-6-luna`, já que o `gpt-4.1-mini` está descontinuado desde out/2026). Em cada mensagem do usuário, o LLM roda num loop de no máximo 6 rodadas de ferramentas e depois responde em streaming.
   - **Ferramentas de leitura** (executadas direto, quantas vezes o LLM precisar):
     - `buscar_notas({ consulta?, de?, ate?, campo_data?: 'mencionada'|'criada', incluir_feitas?, limite? })`: **busca híbrida**.
       1. **Filtro estruturado** se houver período: notas com `note_dates` ou `note_actions.due_date` no intervalo (`mencionada`, o padrão), ou com `created_at` no intervalo (`criada`, para "o que anotei ontem"). Ações feitas ficam de fora, a menos que `incluir_feitas` seja verdadeiro.
@@ -120,7 +120,7 @@ O chat é uma **forma de interagir com as notas**, não só de fazer perguntas. 
 
 ### 4.5 Configurações (via drawer)
 
-- Chave da OpenAI (com um botão de testar).
+- Chave da OpenAI (com botões de testar e remover) e o modelo do chat.
 - Exportar e importar backup (`.zip` com o banco mais os áudios), compartilhado via `expo-sharing` e importado via `expo-document-picker`.
 - Apagar áudios com mais de N dias (mantendo o texto).
 - Tema: sistema, claro ou escuro.
@@ -139,9 +139,9 @@ O chat é uma **forma de interagir com as notas**, não só de fazer perguntas. 
 
 ## 6. Stack técnica
 
-- Expo SDK estável mais recente, TypeScript estrito, **development build** (o Expo Go não serve).
+- Expo SDK 58, TypeScript estrito, **development build** (o Expo Go não serve). As rotas ficam em `src/app/`.
 - `expo-router`, `expo-sqlite`, `expo-audio`, `expo-file-system`, `expo-secure-store`, `expo-network`, `expo-haptics`, `expo-sharing`, `expo-document-picker`, `react-native-reanimated`, `react-native-gesture-handler`.
-- Chamadas à OpenAI via `fetch` (com streaming via SSE para o chat), sem SDK pesado, se o SDK não funcionar bem no React Native.
+- Chamadas à OpenAI via `fetch` (`expo/fetch` para streaming SSE no chat), sem o SDK oficial.
 - Build: EAS Build (perfil `preview`, APK) ou `npx expo run:android`.
 
 ## 7. Testes
