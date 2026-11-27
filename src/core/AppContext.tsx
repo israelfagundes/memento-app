@@ -38,7 +38,7 @@ export function useApp(): AppState {
   return v;
 }
 
-export function AppProvider({ children }: { children: ReactNode }) {
+export function AppProvider({ children, onReady }: { children: ReactNode; onReady?: () => void }) {
   const [core, setCore] = useState<{ db: SqlDb; processor: Processor } | null>(null);
   const [ai, setAi] = useState<AiClients | null>(null);
   const aiRef = useRef<AiClients | null>(null);
@@ -56,8 +56,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     (async () => {
       const [opened] = await Promise.all([openExpoDb(), refreshAi(), settings.getThemePref().then(setThemePrefState)]);
       setCore({ db: opened, processor: createProcessor({ db: opened, ai: () => aiRef.current }) });
+      onReady?.();
     })();
-  }, [refreshAi]);
+  }, [refreshAi, onReady]);
 
   const processor = core?.processor ?? null;
   const bumpData = useCallback(() => setDataVersion((v) => v + 1), []);
