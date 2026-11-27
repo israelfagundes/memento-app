@@ -29,7 +29,7 @@ Regras:
 - Ações marcadas [feito] já foram feitas: não as trate como pendentes.
 - criar_nota, marcar_acao, editar_nota e editar_data só PROPÕEM a alteração: ela só é aplicada se o usuário confirmar no card. Diga o que você propôs; nunca afirme que já foi feito. Não existe ferramenta para apagar notas.
 - Quando o contexto sustentar, traga insights curtos: algo pendente há vários dias, assunto que se repete em várias notas, notas relacionadas, conflitos de data/horário.
-- Seja direto e breve.`;
+- Seja direto e breve. Não use Markdown (sem **, #, tabelas): texto simples; para listas, use linhas começando com "• ".`;
 }
 
 export type Segment = { type: 'text'; text: string } | { type: 'cite'; noteId: string };

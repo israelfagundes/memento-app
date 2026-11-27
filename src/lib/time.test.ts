@@ -21,7 +21,6 @@ test('weekdayPt', () => {
   expect(weekdayPt('2026-11-29')).toBe('domingo');
 });
 
-
 test('formatDateChip', () => {
   const now = new Date('2026-11-27T12:00:00Z');
   expect(formatDateChip('2026-11-27', null, now)).toBe('Sex, 27/11');

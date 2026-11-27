@@ -191,3 +191,13 @@ export async function deleteNote(db: SqlDb, id: string): Promise<{ audioPath: st
   await db.run('DELETE FROM notes WHERE id = ?', [id]);
   return { audioPath: row?.audio_path ?? null };
 }
+
+/** Remove o vínculo de áudio das notas criadas antes de `beforeYmd` (mantém o texto). Devolve os arquivos a apagar. */
+export async function clearAudioBefore(db: SqlDb, beforeYmd: string): Promise<string[]> {
+  const rows = await db.all<{ id: string; audio_path: string }>(
+    'SELECT id, audio_path FROM notes WHERE audio_path IS NOT NULL AND substr(created_at,1,10) < ?',
+    [beforeYmd],
+  );
+  for (const r of rows) await db.run('UPDATE notes SET audio_path = NULL WHERE id = ?', [r.id]);
+  return rows.map((r) => r.audio_path);
+}

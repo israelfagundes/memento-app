@@ -2,6 +2,7 @@ import { createTestDb } from '@/db/testing';
 import type { SqlDb } from '@/db/types';
 
 import {
+  clearAudioBefore,
   createNote,
   deleteAction,
   deleteDate,
@@ -144,4 +145,17 @@ test('deleteNote devolve audioPath e remove filhos', async () => {
   expect(await deleteNote(db, n.id)).toEqual({ audioPath: 'file:///a.m4a' });
   expect(await getNote(db, n.id)).toBeNull();
   expect(await db.all('SELECT * FROM note_people')).toEqual([]);
+});
+
+test('clearAudioBefore zera audio_path de notas antigas e devolve os caminhos', async () => {
+  const old = await createNote(db, { source: 'voice', audioPath: 'file:///old.m4a', text: 'velha', now: new Date('2026-08-01T12:00:00Z') });
+  const recent = await createNote(db, {
+    source: 'voice',
+    audioPath: 'file:///new.m4a',
+    text: 'nova',
+    now: new Date('2026-11-20T12:00:00Z'),
+  });
+  expect(await clearAudioBefore(db, '2026-10-01')).toEqual(['file:///old.m4a']);
+  expect((await getNote(db, old.id))!).toMatchObject({ audioPath: null, text: 'velha' });
+  expect((await getNote(db, recent.id))!.audioPath).toBe('file:///new.m4a');
 });

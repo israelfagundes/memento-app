@@ -52,6 +52,7 @@ const text = (t: string): LlmChunk => ({ type: 'text', text: t });
 test('system prompt tem data atual e as regras', () => {
   const s = CHAT_SYSTEM_PROMPT('2026-11-27T09:00:00-03:00');
   expect(s).toContain('sexta, 27/11/2026, 09:00');
+  expect(s).toContain('Não use Markdown');
   for (const frag of ['só', 'fora', 'buscar_notas', 'quando', '[[note:', '[feito]', 'confirma', 'insight'])
     expect(s.toLowerCase()).toContain(frag.toLowerCase());
 });

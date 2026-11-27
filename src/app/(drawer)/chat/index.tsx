@@ -1,12 +1,15 @@
-import { Text, View } from 'react-native';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
 
-import { useTheme } from '@/theme/useTheme';
+import { ChatScreen } from '@/ui/ChatScreen';
 
-export default function Screen() {
-  const { colors } = useTheme();
-  return (
-    <View style={{ flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}>
-      <Text style={{ color: colors.textMuted }}>chat/index</Text>
-    </View>
+export default function NewChat() {
+  // Remonta a cada foco: "Nova conversa" sempre começa vazia.
+  const [key, setKey] = useState(0);
+  useFocusEffect(
+    useCallback(() => {
+      setKey((k) => k + 1);
+    }, []),
   );
+  return <ChatScreen key={key} conversationId={null} />;
 }

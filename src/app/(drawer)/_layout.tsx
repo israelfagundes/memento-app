@@ -1,24 +1,24 @@
 import { Drawer } from 'expo-router/drawer';
 
 import { useTheme } from '@/theme/useTheme';
+import { DrawerContent } from '@/ui/DrawerContent';
 
 export default function DrawerLayout() {
   const { colors } = useTheme();
   return (
     <Drawer
+      drawerContent={(props) => <DrawerContent {...props} />}
       screenOptions={{
         headerShadowVisible: false,
         headerTintColor: colors.text,
         headerStyle: { backgroundColor: colors.bg },
         drawerStyle: { backgroundColor: colors.bg },
-        drawerActiveTintColor: colors.text,
-        drawerInactiveTintColor: colors.textMuted,
-        drawerActiveBackgroundColor: colors.surface,
       }}
     >
-      <Drawer.Screen name="index" options={{ drawerLabel: 'Notas', title: 'Notas' }} />
-      <Drawer.Screen name="chat/index" options={{ drawerLabel: 'Conversar', title: 'Conversar' }} />
-      <Drawer.Screen name="settings" options={{ drawerLabel: 'Configurações', title: 'Configurações' }} />
+      <Drawer.Screen name="index" options={{ title: 'Notas' }} />
+      <Drawer.Screen name="chat/index" options={{ title: 'Conversar' }} />
+      <Drawer.Screen name="chat/[id]" options={{ title: 'Conversar' }} />
+      <Drawer.Screen name="settings" options={{ title: 'Configurações' }} />
     </Drawer>
   );
 }
