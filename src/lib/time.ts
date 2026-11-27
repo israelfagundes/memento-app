@@ -58,3 +58,19 @@ export function isValidYmd(s: unknown): s is string {
 export function isValidHm(s: unknown): s is string {
   return typeof s === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(s);
 }
+
+const SHORT_WD = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+
+/** "Sex, 27/11 às 10:00" (ano só quando diferente do atual). */
+export function formatDateChip(ymd: string, time: string | null, now: Date = new Date()): string {
+  const [y, m, d] = ymd.split('-');
+  const wd = SHORT_WD[ymdToUtc(ymd).getUTCDay()];
+  const year = y !== String(now.getFullYear()) ? `/${y}` : '';
+  return `${wd}, ${d}/${m}${year}${time ? ` às ${time}` : ''}`;
+}
+
+/** 65400 → "1:05" */
+export function formatDuration(ms: number): string {
+  const s = Math.floor(ms / 1000);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
