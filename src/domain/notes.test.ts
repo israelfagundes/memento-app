@@ -18,7 +18,12 @@ import {
 import type { Extraction } from './types';
 
 const ext = (p: Partial<Extraction> = {}): Extraction => ({
-  title: 'T', kind: 'task', dates: [], actions: [], people: [], ...p,
+  title: 'T',
+  kind: 'task',
+  dates: [],
+  actions: [],
+  people: [],
+  ...p,
 });
 
 let db: SqlDb;
@@ -54,11 +59,15 @@ test('listNotes ordena da mais recente, busca e filtra', async () => {
 
 test('getNote devolve datas, ações (done booleano) e pessoas', async () => {
   const n = await createNote(db, { source: 'text', text: 'x' });
-  await replaceExtraction(db, n.id, ext({
-    dates: [{ date: '2026-11-27', time: '10:00', label: 'sexta' }],
-    actions: [{ text: 'Ligar', dueDate: '2026-11-27' }],
-    people: ['Ana'],
-  }));
+  await replaceExtraction(
+    db,
+    n.id,
+    ext({
+      dates: [{ date: '2026-11-27', time: '10:00', label: 'sexta' }],
+      actions: [{ text: 'Ligar', dueDate: '2026-11-27' }],
+      people: ['Ana'],
+    }),
+  );
   const d = (await getNote(db, n.id))!;
   expect(d.dates).toEqual([{ id: expect.any(String), noteId: n.id, date: '2026-11-27', time: '10:00', label: 'sexta' }]);
   expect(d.actions).toEqual([{ id: expect.any(String), noteId: n.id, text: 'Ligar', dueDate: '2026-11-27', done: false, doneAt: null }]);
@@ -73,7 +82,16 @@ test('replaceExtraction preserva done quando a ação normalizada é igual', asy
   await replaceExtraction(db, n.id, ext({ actions: [{ text: 'Ligar pro contador', dueDate: null }] }));
   const a = (await getNote(db, n.id))!.actions[0];
   await setActionDone(db, a.id, true);
-  await replaceExtraction(db, n.id, ext({ actions: [{ text: 'ligar pro contador ', dueDate: '2026-11-26' }, { text: 'Pagar DAS', dueDate: null }] }));
+  await replaceExtraction(
+    db,
+    n.id,
+    ext({
+      actions: [
+        { text: 'ligar pro contador ', dueDate: '2026-11-26' },
+        { text: 'Pagar DAS', dueDate: null },
+      ],
+    }),
+  );
   const acts = (await getNote(db, n.id))!.actions;
   expect(acts.find((x) => x.text.startsWith('ligar'))!.done).toBe(true);
   expect(acts.find((x) => x.text === 'Pagar DAS')!.done).toBe(false);
@@ -99,10 +117,14 @@ test('setActionDone grava doneAt e desfaz', async () => {
 
 test('updateAction, deleteAction, updateDate, deleteDate', async () => {
   const n = await createNote(db, { source: 'text', text: 'x' });
-  await replaceExtraction(db, n.id, ext({
-    dates: [{ date: '2026-11-27', time: null, label: 'sexta' }],
-    actions: [{ text: 'A', dueDate: null }],
-  }));
+  await replaceExtraction(
+    db,
+    n.id,
+    ext({
+      dates: [{ date: '2026-11-27', time: null, label: 'sexta' }],
+      actions: [{ text: 'A', dueDate: null }],
+    }),
+  );
   let d = (await getNote(db, n.id))!;
   await updateAction(db, d.actions[0].id, { text: 'B', dueDate: '2026-12-01' });
   await updateDate(db, d.dates[0].id, { date: '2026-11-30', time: '09:00' });

@@ -26,7 +26,12 @@ export function fakeEmbedder(dim = 64): Embedder & { calls: string[][] } {
       calls.push(texts);
       return texts.map((t) => {
         const v = new Float32Array(dim);
-        for (const w of t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').split(/[^a-z0-9]+/).filter(Boolean)) {
+        for (const w of t
+          .toLowerCase()
+          .normalize('NFD')
+          .replace(/[̀-ͯ]/g, '')
+          .split(/[^a-z0-9]+/)
+          .filter(Boolean)) {
           v[hash(w) % dim] += 1;
         }
         const n = Math.hypot(...v);

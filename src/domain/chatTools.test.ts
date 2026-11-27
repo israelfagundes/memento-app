@@ -16,16 +16,27 @@ beforeEach(async () => {
 async function sampleNote(text = 'sexta preciso levar o carro na revisão') {
   const n = await createNote(db, { source: 'text', text, now: new Date('2026-11-24T17:32:00Z') });
   await replaceExtraction(db, n.id, {
-    title: 'Revisão do carro', kind: 'task',
+    title: 'Revisão do carro',
+    kind: 'task',
     dates: [{ date: '2026-11-27', time: '10:00', label: 'sexta' }],
-    actions: [{ text: 'Levar o carro', dueDate: '2026-11-27' }, { text: 'Pagar DAS', dueDate: null }],
+    actions: [
+      { text: 'Levar o carro', dueDate: '2026-11-27' },
+      { text: 'Pagar DAS', dueDate: null },
+    ],
     people: ['Ana'],
   });
   return (await getNote(db, n.id))!;
 }
 
 test('TOOL_DEFS tem os 6 nomes e nenhuma ferramenta de apagar', () => {
-  expect(TOOL_DEFS.map((t) => t.name).sort()).toEqual(['buscar_notas', 'criar_nota', 'editar_data', 'editar_nota', 'marcar_acao', 'ver_nota']);
+  expect(TOOL_DEFS.map((t) => t.name).sort()).toEqual([
+    'buscar_notas',
+    'criar_nota',
+    'editar_data',
+    'editar_nota',
+    'marcar_acao',
+    'ver_nota',
+  ]);
   expect(TOOL_DEFS.some((t) => /apagar|delete|remover/i.test(t.name))).toBe(false);
   expect([...WRITE_TOOLS].sort()).toEqual(['criar_nota', 'editar_data', 'editar_nota', 'marcar_acao']);
 });
@@ -70,7 +81,10 @@ test('buscar_notas com "de" só vira dia único e devolve noteIds', async () => 
 
 test('buscar_notas com campo_data criada', async () => {
   const n = await sampleNote();
-  const r = await runReadTool({ db, embedder, now }, { id: 'c1', name: 'buscar_notas', arguments: '{"de":"2026-11-24","campo_data":"criada"}' });
+  const r = await runReadTool(
+    { db, embedder, now },
+    { id: 'c1', name: 'buscar_notas', arguments: '{"de":"2026-11-24","campo_data":"criada"}' },
+  );
   expect(r.noteIds).toEqual([n.id]);
 });
 

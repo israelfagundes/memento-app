@@ -24,10 +24,10 @@ export async function findByDateRange(
   p: { from: string; to: string; dateField: 'mentioned' | 'created'; includeDone: boolean },
 ): Promise<string[]> {
   if (p.dateField === 'created') {
-    const rows = await db.all<{ id: string }>(
-      'SELECT id FROM notes WHERE substr(created_at,1,10) BETWEEN ? AND ? ORDER BY created_at',
-      [p.from, p.to],
-    );
+    const rows = await db.all<{ id: string }>('SELECT id FROM notes WHERE substr(created_at,1,10) BETWEEN ? AND ? ORDER BY created_at', [
+      p.from,
+      p.to,
+    ]);
     return rows.map((r) => r.id);
   }
   const rows = await db.all<{ note_id: string; d: string }>(
@@ -74,9 +74,15 @@ export async function searchNotes(d: { db: SqlDb; embedder: Embedder }, p: Searc
     const rows = await d.db.all<{ id: string }>('SELECT id FROM notes ORDER BY created_at DESC LIMIT ?', [limit]);
     ids = rows.map((r) => r.id);
   } else {
-    const dateIds = from && to
-      ? await findByDateRange(d.db, { from, to: to < from ? from : to, dateField: p.dateField ?? 'mentioned', includeDone: p.includeDone ?? false })
-      : [];
+    const dateIds =
+      from && to
+        ? await findByDateRange(d.db, {
+            from,
+            to: to < from ? from : to,
+            dateField: p.dateField ?? 'mentioned',
+            includeDone: p.includeDone ?? false,
+          })
+        : [];
     let hits: { noteId: string; score: number }[] = [];
     if (query) {
       const [v] = await d.embedder.embed([query]);

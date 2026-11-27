@@ -8,7 +8,10 @@ const countWords = (s: string) => s.split(/\s+/).filter(Boolean).length;
 
 function splitSentences(text: string): string[] {
   const out: string[] = [];
-  for (const s of text.split(/(?<=[.!?])\s+/).map((x) => x.trim()).filter(Boolean)) {
+  for (const s of text
+    .split(/(?<=[.!?])\s+/)
+    .map((x) => x.trim())
+    .filter(Boolean)) {
     const w = s.split(/\s+/);
     if (w.length <= HARD_MAX) out.push(s);
     else for (let i = 0; i < w.length; i += TARGET) out.push(w.slice(i, i + TARGET).join(' '));

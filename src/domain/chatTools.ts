@@ -94,11 +94,16 @@ export function serializeNotesForLlm(notes: NoteDetail[], now: Date): string {
         `texto: ${text || '(vazio)'}`,
       ];
       if (n.dates.length)
-        lines.push('datas:', ...n.dates.map((d) => `- [data_id=${d.id}] ${d.date}${d.time ? ' ' + d.time : ''}${d.label ? ` ("${d.label}")` : ''}`));
+        lines.push(
+          'datas:',
+          ...n.dates.map((d) => `- [data_id=${d.id}] ${d.date}${d.time ? ' ' + d.time : ''}${d.label ? ` ("${d.label}")` : ''}`),
+        );
       if (n.actions.length)
         lines.push(
           'ações:',
-          ...n.actions.map((a) => `- [acao_id=${a.id}] [${a.done ? 'feito' : 'pendente'}] ${a.text}${a.dueDate ? ` (até ${a.dueDate})` : ''}`),
+          ...n.actions.map(
+            (a) => `- [acao_id=${a.id}] [${a.done ? 'feito' : 'pendente'}] ${a.text}${a.dueDate ? ` (até ${a.dueDate})` : ''}`,
+          ),
         );
       if (n.people.length) lines.push(`pessoas: ${n.people.join(', ')}`);
       lines.push('</nota>');

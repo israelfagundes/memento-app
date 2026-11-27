@@ -58,7 +58,13 @@ test('vectorSearch: no máximo k, sem repetir nota, score decrescente', async ()
   for (let i = 0; i < 10; i++) ids.push(await note(`carro revisão oficina ${i}`));
   const extra = await db.get<{ note_id: string }>('SELECT note_id FROM chunks LIMIT 1');
   const [v2] = await embedder.embed(['carro revisão oficina segunda parte']);
-  await db.run('INSERT INTO chunks(id,note_id,ord,text,embedding) VALUES(?,?,?,?,?)', [newId(), extra!.note_id, 1, 'x', encodeEmbedding(v2)]);
+  await db.run('INSERT INTO chunks(id,note_id,ord,text,embedding) VALUES(?,?,?,?,?)', [
+    newId(),
+    extra!.note_id,
+    1,
+    'x',
+    encodeEmbedding(v2),
+  ]);
   const [q] = await embedder.embed(['revisão do carro']);
   const hits = await vectorSearch(db, q, 8);
   expect(hits.length).toBe(8);
@@ -67,7 +73,15 @@ test('vectorSearch: no máximo k, sem repetir nota, score decrescente', async ()
 });
 
 test('fuse prioriza datas, sem duplicar, com limite', () => {
-  expect(fuse(['a', 'b'], [{ noteId: 'b', score: 0.9 }, { noteId: 'c', score: 0.8 }])).toEqual(['a', 'b', 'c']);
+  expect(
+    fuse(
+      ['a', 'b'],
+      [
+        { noteId: 'b', score: 0.9 },
+        { noteId: 'c', score: 0.8 },
+      ],
+    ),
+  ).toEqual(['a', 'b', 'c']);
   const many = Array.from({ length: 20 }, (_, i) => `d${i}`);
   expect(fuse(many, [])).toHaveLength(12);
   expect(fuse(many, [], 5)).toHaveLength(5);
@@ -103,10 +117,14 @@ test('searchNotes: from sem to vira dia único; data inválida ignora período',
 });
 
 test('cenário de aceite 2: nota de terça sobre sexta aparece na sexta', async () => {
-  const a = await note('sexta preciso levar o carro na revisão', {
-    dates: [{ date: '2026-11-27', time: null, label: 'sexta' }],
-    actions: [{ text: 'Levar o carro na revisão', dueDate: '2026-11-27' }],
-  }, new Date('2026-11-24T13:00:00Z'));
+  const a = await note(
+    'sexta preciso levar o carro na revisão',
+    {
+      dates: [{ date: '2026-11-27', time: null, label: 'sexta' }],
+      actions: [{ text: 'Levar o carro na revisão', dueDate: '2026-11-27' }],
+    },
+    new Date('2026-11-24T13:00:00Z'),
+  );
   const r = await searchNotes({ db, embedder }, { from: '2026-11-27', to: '2026-11-27', query: 'o que preciso fazer' });
   expect(r.map((n) => n.id)).toContain(a);
   expect(r[0].id).toBe(a);

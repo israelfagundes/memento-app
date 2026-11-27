@@ -28,8 +28,11 @@ beforeEach(async () => {
 async function carNote() {
   const n = await createNote(db, { source: 'text', text: 'sexta levar o carro', now: new Date('2026-11-24T13:00:00Z') });
   await replaceExtraction(db, n.id, {
-    title: 'Revisão do carro', kind: 'task', dates: [{ date: '2026-11-27', time: null, label: 'sexta' }],
-    actions: [{ text: 'Levar o carro', dueDate: '2026-11-27' }], people: [],
+    title: 'Revisão do carro',
+    kind: 'task',
+    dates: [{ date: '2026-11-27', time: null, label: 'sexta' }],
+    actions: [{ text: 'Levar o carro', dueDate: '2026-11-27' }],
+    people: [],
   });
   return (await getNote(db, n.id))!;
 }
@@ -40,13 +43,17 @@ async function collect(it: AsyncIterable<ChatEvent>) {
   return out;
 }
 
-const toolCall = (name: string, args: unknown, id = 'c1'): LlmChunk => ({ type: 'tool_call', call: { id, name, arguments: JSON.stringify(args) } });
+const toolCall = (name: string, args: unknown, id = 'c1'): LlmChunk => ({
+  type: 'tool_call',
+  call: { id, name, arguments: JSON.stringify(args) },
+});
 const text = (t: string): LlmChunk => ({ type: 'text', text: t });
 
 test('system prompt tem data atual e as regras', () => {
   const s = CHAT_SYSTEM_PROMPT('2026-11-27T09:00:00-03:00');
   expect(s).toContain('sexta, 27/11/2026, 09:00');
-  for (const frag of ['só', 'fora', 'buscar_notas', 'quando', '[[note:', '[feito]', 'confirma', 'insight']) expect(s.toLowerCase()).toContain(frag.toLowerCase());
+  for (const frag of ['só', 'fora', 'buscar_notas', 'quando', '[[note:', '[feito]', 'confirma', 'insight'])
+    expect(s.toLowerCase()).toContain(frag.toLowerCase());
 });
 
 test('parseCitations', () => {
@@ -85,7 +92,8 @@ test('loop de leitura: busca, responde, filtra citações inventadas e persiste'
 test('ferramenta de escrita vira proposta, sem aplicar', async () => {
   const n = await carNote();
   const llm = fakeLLM({
-    chat: (_a, round) => (round === 0 ? [toolCall('marcar_acao', { acao_id: n.actions[0].id, feita: true })] : [text('Proponho marcar como feita.')]),
+    chat: (_a, round) =>
+      round === 0 ? [toolCall('marcar_acao', { acao_id: n.actions[0].id, feita: true })] : [text('Proponho marcar como feita.')],
   });
   const events = await collect(sendMessage({ db, llm, embedder, processor, now }, { conversationId: null, text: 'já levei o carro' }));
   const prop = events.find((e) => e.type === 'proposal') as Extract<ChatEvent, { type: 'proposal' }>;
@@ -133,14 +141,18 @@ test('histórico: segunda mensagem leva a conversa anterior com o resultado das 
 });
 
 test('sem notas: o loop roda e a resposta é persistida', async () => {
-  const llm = fakeLLM({ chat: (_a, round) => (round === 0 ? [toolCall('buscar_notas', { consulta: 'x' })] : [text('Não encontrei nada.')]) });
+  const llm = fakeLLM({
+    chat: (_a, round) => (round === 0 ? [toolCall('buscar_notas', { consulta: 'x' })] : [text('Não encontrei nada.')]),
+  });
   await collect(sendMessage({ db, llm, embedder, processor, now }, { conversationId: null, text: 'x' }));
   expect((llm.chatCalls[1].messages.at(-1) as { content: string }).content).toBe('(nenhuma nota encontrada)');
 });
 
 test('erro no meio do stream persiste parcial e relança', async () => {
   const llm: LLM = {
-    structured: async () => { throw new Error('n/a'); },
+    structured: async () => {
+      throw new Error('n/a');
+    },
     async *chat() {
       yield { type: 'text', text: 'Começando' };
       throw new AiError('network', 'caiu');

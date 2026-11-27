@@ -35,7 +35,12 @@ export function createProcessor(deps: ProcessorDeps) {
   async function enqueue(noteId: string, step: Step) {
     await db.transaction(async () => {
       await db.run('DELETE FROM jobs WHERE note_id = ?', [noteId]);
-      await db.run('INSERT INTO jobs(id,note_id,step,attempts,next_run_at) VALUES(?,?,?,0,?)', [newId(), noteId, step, now().toISOString()]);
+      await db.run('INSERT INTO jobs(id,note_id,step,attempts,next_run_at) VALUES(?,?,?,0,?)', [
+        newId(),
+        noteId,
+        step,
+        now().toISOString(),
+      ]);
       await setNoteFields(db, noteId, { status: 'pending', error: null });
     });
   }
@@ -45,7 +50,13 @@ export function createProcessor(deps: ProcessorDeps) {
     return db.transaction(async () => {
       const { changes } = await db.run('DELETE FROM jobs WHERE id = ?', [job.id]);
       if (changes === 0) return false;
-      if (next) await db.run('INSERT INTO jobs(id,note_id,step,attempts,next_run_at) VALUES(?,?,?,0,?)', [newId(), job.note_id, next, now().toISOString()]);
+      if (next)
+        await db.run('INSERT INTO jobs(id,note_id,step,attempts,next_run_at) VALUES(?,?,?,0,?)', [
+          newId(),
+          job.note_id,
+          next,
+          now().toISOString(),
+        ]);
       return true;
     });
   }
@@ -80,7 +91,12 @@ export function createProcessor(deps: ProcessorDeps) {
     if (job.step === 'extract') {
       if (!note.text.trim()) {
         await db.transaction(async () => {
-          await setNoteFields(db, note.id, { title: note.source === 'voice' ? SILENT_TITLE : 'Nota vazia', kind: 'other', status: 'ready', error: null });
+          await setNoteFields(db, note.id, {
+            title: note.source === 'voice' ? SILENT_TITLE : 'Nota vazia',
+            kind: 'other',
+            status: 'ready',
+            error: null,
+          });
           await advanceJob(job, null);
         });
         return;
@@ -102,7 +118,13 @@ export function createProcessor(deps: ProcessorDeps) {
       if (!(await jobAlive(job.id))) return;
       await db.run('DELETE FROM chunks WHERE note_id = ?', [note.id]);
       for (let i = 0; i < chunks.length; i++) {
-        await db.run('INSERT INTO chunks(id,note_id,ord,text,embedding) VALUES(?,?,?,?,?)', [newId(), note.id, i, chunks[i], encodeEmbedding(vectors[i])]);
+        await db.run('INSERT INTO chunks(id,note_id,ord,text,embedding) VALUES(?,?,?,?,?)', [
+          newId(),
+          note.id,
+          i,
+          chunks[i],
+          encodeEmbedding(vectors[i]),
+        ]);
       }
       await setNoteFields(db, note.id, { status: 'ready', error: null });
       await advanceJob(job, null);

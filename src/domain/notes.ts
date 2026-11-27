@@ -5,15 +5,31 @@ import { nowIso } from '@/lib/time';
 import type { Extraction, Note, NoteAction, NoteDate, NoteDetail, NoteKind } from './types';
 
 type NoteRow = {
-  id: string; created_at: string; updated_at: string; source: 'voice' | 'text';
-  audio_path: string | null; audio_duration_ms: number | null; text: string;
-  title: string | null; kind: NoteKind | null; status: Note['status']; error: string | null;
+  id: string;
+  created_at: string;
+  updated_at: string;
+  source: 'voice' | 'text';
+  audio_path: string | null;
+  audio_duration_ms: number | null;
+  text: string;
+  title: string | null;
+  kind: NoteKind | null;
+  status: Note['status'];
+  error: string | null;
 };
 
 const toNote = (r: NoteRow): Note => ({
-  id: r.id, createdAt: r.created_at, updatedAt: r.updated_at, source: r.source,
-  audioPath: r.audio_path, audioDurationMs: r.audio_duration_ms, text: r.text,
-  title: r.title, kind: r.kind, status: r.status, error: r.error,
+  id: r.id,
+  createdAt: r.created_at,
+  updatedAt: r.updated_at,
+  source: r.source,
+  audioPath: r.audio_path,
+  audioDurationMs: r.audio_duration_ms,
+  text: r.text,
+  title: r.title,
+  kind: r.kind,
+  status: r.status,
+  error: r.error,
 });
 
 /** Chave para comparar ações entre extrações: trim, minúsculas, sem acentos. */
@@ -27,9 +43,17 @@ export async function createNote(
 ): Promise<Note> {
   const ts = nowIso(input.now);
   const note: Note = {
-    id: newId(), createdAt: ts, updatedAt: ts, source: input.source,
-    audioPath: input.audioPath ?? null, audioDurationMs: input.audioDurationMs ?? null,
-    text: input.text ?? '', title: null, kind: null, status: 'pending', error: null,
+    id: newId(),
+    createdAt: ts,
+    updatedAt: ts,
+    source: input.source,
+    audioPath: input.audioPath ?? null,
+    audioDurationMs: input.audioDurationMs ?? null,
+    text: input.text ?? '',
+    title: null,
+    kind: null,
+    status: 'pending',
+    error: null,
   };
   await db.run(
     `INSERT INTO notes(id,created_at,updated_at,source,audio_path,audio_duration_ms,text,status)
@@ -62,17 +86,28 @@ export async function getNote(db: SqlDb, id: string): Promise<NoteDetail | null>
   const row = await db.get<NoteRow>('SELECT * FROM notes WHERE id = ?', [id]);
   if (!row) return null;
   const dates = await db.all<{ id: string; note_id: string; date: string; time: string | null; label: string }>(
-    'SELECT * FROM note_dates WHERE note_id = ? ORDER BY date, time', [id],
+    'SELECT * FROM note_dates WHERE note_id = ? ORDER BY date, time',
+    [id],
   );
-  const actions = await db.all<{ id: string; note_id: string; text: string; due_date: string | null; done: number; done_at: string | null }>(
-    'SELECT * FROM note_actions WHERE note_id = ? ORDER BY rowid', [id],
-  );
+  const actions = await db.all<{
+    id: string;
+    note_id: string;
+    text: string;
+    due_date: string | null;
+    done: number;
+    done_at: string | null;
+  }>('SELECT * FROM note_actions WHERE note_id = ? ORDER BY rowid', [id]);
   const people = await db.all<{ name: string }>('SELECT name FROM note_people WHERE note_id = ? ORDER BY rowid', [id]);
   return {
     ...toNote(row),
     dates: dates.map((d): NoteDate => ({ id: d.id, noteId: d.note_id, date: d.date, time: d.time, label: d.label })),
     actions: actions.map((a): NoteAction => ({
-      id: a.id, noteId: a.note_id, text: a.text, dueDate: a.due_date, done: a.done === 1, doneAt: a.done_at,
+      id: a.id,
+      noteId: a.note_id,
+      text: a.text,
+      dueDate: a.due_date,
+      done: a.done === 1,
+      doneAt: a.done_at,
     })),
     people: people.map((p) => p.name),
   };
@@ -91,16 +126,17 @@ export async function setNoteFields(
 ): Promise<void> {
   const keys = Object.keys(fields) as (keyof typeof FIELD_COLUMNS)[];
   if (!keys.length) return;
-  await db.run(
-    `UPDATE notes SET ${keys.map((k) => `${FIELD_COLUMNS[k]} = ?`).join(', ')} WHERE id = ?`,
-    [...keys.map((k) => (fields[k] ?? null) as SqlParam), id],
-  );
+  await db.run(`UPDATE notes SET ${keys.map((k) => `${FIELD_COLUMNS[k]} = ?`).join(', ')} WHERE id = ?`, [
+    ...keys.map((k) => (fields[k] ?? null) as SqlParam),
+    id,
+  ]);
 }
 
 export async function replaceExtraction(db: SqlDb, noteId: string, e: Extraction): Promise<void> {
   await db.transaction(async () => {
     const old = await db.all<{ text: string; done: number; done_at: string | null }>(
-      'SELECT text, done, done_at FROM note_actions WHERE note_id = ?', [noteId],
+      'SELECT text, done, done_at FROM note_actions WHERE note_id = ?',
+      [noteId],
     );
     const doneByKey = new Map(old.filter((a) => a.done === 1).map((a) => [actionKey(a.text), a.done_at]));
     await db.run('DELETE FROM note_dates WHERE note_id = ?', [noteId]);
@@ -112,10 +148,14 @@ export async function replaceExtraction(db: SqlDb, noteId: string, e: Extraction
     for (const a of e.actions) {
       const key = actionKey(a.text);
       const done = doneByKey.has(key);
-      await db.run(
-        'INSERT INTO note_actions(id,note_id,text,due_date,done,done_at) VALUES(?,?,?,?,?,?)',
-        [newId(), noteId, a.text, a.dueDate, done ? 1 : 0, done ? doneByKey.get(key) ?? null : null],
-      );
+      await db.run('INSERT INTO note_actions(id,note_id,text,due_date,done,done_at) VALUES(?,?,?,?,?,?)', [
+        newId(),
+        noteId,
+        a.text,
+        a.dueDate,
+        done ? 1 : 0,
+        done ? (doneByKey.get(key) ?? null) : null,
+      ]);
     }
     for (const p of e.people) {
       await db.run('INSERT INTO note_people(note_id,name) VALUES(?,?)', [noteId, p]);

@@ -25,7 +25,10 @@ export function wrapBetterSqlite(raw: Database.Database): SqlDb {
       return { changes: r.changes };
     },
     async all<T>(sql: string, params?: SqlParam[]) {
-      return raw.prepare(sql).all(...toNode(params)).map((r) => fromNode<T>(r));
+      return raw
+        .prepare(sql)
+        .all(...toNode(params))
+        .map((r) => fromNode<T>(r));
     },
     async get<T>(sql: string, params?: SqlParam[]) {
       const stmt = raw.prepare(sql);

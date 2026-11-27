@@ -3,12 +3,7 @@ import { AiError } from '../ports';
 export const OPENAI_BASE = 'https://api.openai.com';
 
 /** fetch para a OpenAI com Authorization e mapeamento de erros em AiError. */
-export async function openaiFetch(
-  fetchImpl: typeof fetch,
-  apiKey: string,
-  path: string,
-  init: RequestInit,
-): Promise<Response> {
+export async function openaiFetch(fetchImpl: typeof fetch, apiKey: string, path: string, init: RequestInit): Promise<Response> {
   let res: Response;
   try {
     res = await fetchImpl(`${OPENAI_BASE}${path}`, {

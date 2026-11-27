@@ -63,10 +63,21 @@ export interface Message {
   createdAt: string;
 }
 
-type MsgRow = { id: string; conversation_id: string; role: 'user' | 'assistant'; content: string; cited_note_ids: string; created_at: string };
+type MsgRow = {
+  id: string;
+  conversation_id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  cited_note_ids: string;
+  created_at: string;
+};
 const toMessage = (r: MsgRow): Message => ({
-  id: r.id, conversationId: r.conversation_id, role: r.role, content: r.content,
-  citedNoteIds: JSON.parse(r.cited_note_ids), createdAt: r.created_at,
+  id: r.id,
+  conversationId: r.conversation_id,
+  role: r.role,
+  content: r.content,
+  citedNoteIds: JSON.parse(r.cited_note_ids),
+  createdAt: r.created_at,
 });
 
 export async function listConversations(db: SqlDb): Promise<Conversation[]> {
@@ -88,10 +99,14 @@ export async function deleteConversation(db: SqlDb, id: string): Promise<void> {
 }
 
 async function insertMessage(db: SqlDb, m: Message): Promise<void> {
-  await db.run(
-    'INSERT INTO messages(id,conversation_id,role,content,cited_note_ids,created_at) VALUES(?,?,?,?,?,?)',
-    [m.id, m.conversationId, m.role, m.content, JSON.stringify(m.citedNoteIds), m.createdAt],
-  );
+  await db.run('INSERT INTO messages(id,conversation_id,role,content,cited_note_ids,created_at) VALUES(?,?,?,?,?,?)', [
+    m.id,
+    m.conversationId,
+    m.role,
+    m.content,
+    JSON.stringify(m.citedNoteIds),
+    m.createdAt,
+  ]);
 }
 
 async function buildHistory(db: SqlDb, conversationId: string): Promise<LlmMessage[]> {
@@ -144,7 +159,14 @@ export async function* sendMessage(d: ChatDeps, a: { conversationId: string | nu
 
   const persistAssistant = async (content: string): Promise<Message> => {
     const cited = [...new Set(parseCitations(content).flatMap((s) => (s.type === 'cite' && validIds.has(s.noteId) ? [s.noteId] : [])))];
-    const msg: Message = { id: newId(), conversationId: conversationId!, role: 'assistant', content, citedNoteIds: cited, createdAt: nowIso(now()) };
+    const msg: Message = {
+      id: newId(),
+      conversationId: conversationId!,
+      role: 'assistant',
+      content,
+      citedNoteIds: cited,
+      createdAt: nowIso(now()),
+    };
     await insertMessage(db, msg);
     await attachProposals(db, proposalIds, msg.id);
     return msg;

@@ -16,9 +16,16 @@ test('schema é strict-compatível: todos os campos required e sem extras', () =
 
 test('descarta datas inválidas e corrige kind desconhecido', () => {
   const e = normalizeExtraction({
-    title: 'x'.repeat(200), kind: 'banana',
-    dates: [{ date: '2026-02-30', time: null, label: 'a' }, { date: '2026-11-27', time: '25:00', label: 'sexta' }],
-    actions: [{ text: '  ', due_date: null }, { text: 'Levar carro', due_date: 'ontem' }],
+    title: 'x'.repeat(200),
+    kind: 'banana',
+    dates: [
+      { date: '2026-02-30', time: null, label: 'a' },
+      { date: '2026-11-27', time: '25:00', label: 'sexta' },
+    ],
+    actions: [
+      { text: '  ', due_date: null },
+      { text: 'Levar carro', due_date: 'ontem' },
+    ],
     people: ['Ana', 'ana', ''],
   });
   expect(e.title.length).toBeLessThanOrEqual(60);

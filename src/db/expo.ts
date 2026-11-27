@@ -41,6 +41,12 @@ export async function openExpoDb(name: string = DB_NAME): Promise<SqlDb> {
   return db;
 }
 
+/** Conexão nativa atual (usada pelo backup: serialize/backupDatabaseAsync). */
+export function getRawExpoDb(): SQLite.SQLiteDatabase {
+  if (!rawHandle) throw new Error('banco não aberto');
+  return rawHandle;
+}
+
 /** Fecha a conexão atual (usado antes de substituir o arquivo no import de backup). */
 export async function closeExpoDb(): Promise<void> {
   if (rawHandle) {

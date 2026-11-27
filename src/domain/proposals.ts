@@ -21,19 +21,37 @@ export interface Proposal {
 }
 
 type Row = {
-  id: string; message_id: string | null; conversation_id: string; tool: ProposalTool; args: string;
-  summary: string; status: Proposal['status']; created_at: string; resolved_at: string | null;
+  id: string;
+  message_id: string | null;
+  conversation_id: string;
+  tool: ProposalTool;
+  args: string;
+  summary: string;
+  status: Proposal['status'];
+  created_at: string;
+  resolved_at: string | null;
 };
 
 const toProposal = (r: Row): Proposal => ({
-  id: r.id, messageId: r.message_id, conversationId: r.conversation_id, tool: r.tool, args: JSON.parse(r.args),
-  summary: r.summary, status: r.status, createdAt: r.created_at, resolvedAt: r.resolved_at,
+  id: r.id,
+  messageId: r.message_id,
+  conversationId: r.conversation_id,
+  tool: r.tool,
+  args: JSON.parse(r.args),
+  summary: r.summary,
+  status: r.status,
+  createdAt: r.created_at,
+  resolvedAt: r.resolved_at,
 });
 
 const clip = (s: string, n = 80) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
 const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
 
-async function validate(db: SqlDb, tool: ProposalTool, args: Record<string, unknown>): Promise<{ summary: string; args: Record<string, unknown> } | { error: string }> {
+async function validate(
+  db: SqlDb,
+  tool: ProposalTool,
+  args: Record<string, unknown>,
+): Promise<{ summary: string; args: Record<string, unknown> } | { error: string }> {
   switch (tool) {
     case 'criar_nota': {
       const texto = str(args.texto);
@@ -78,13 +96,26 @@ export async function createProposal(
   const v = await validate(db, a.tool, a.args);
   if ('error' in v) return v;
   const row: Row = {
-    id: newId(), message_id: null, conversation_id: a.conversationId, tool: a.tool, args: JSON.stringify(v.args),
-    summary: v.summary, status: 'pending', created_at: nowIso(), resolved_at: null,
+    id: newId(),
+    message_id: null,
+    conversation_id: a.conversationId,
+    tool: a.tool,
+    args: JSON.stringify(v.args),
+    summary: v.summary,
+    status: 'pending',
+    created_at: nowIso(),
+    resolved_at: null,
   };
-  await db.run(
-    'INSERT INTO proposals(id,message_id,conversation_id,tool,args,summary,status,created_at) VALUES(?,?,?,?,?,?,?,?)',
-    [row.id, null, row.conversation_id, row.tool, row.args, row.summary, row.status, row.created_at],
-  );
+  await db.run('INSERT INTO proposals(id,message_id,conversation_id,tool,args,summary,status,created_at) VALUES(?,?,?,?,?,?,?,?)', [
+    row.id,
+    null,
+    row.conversation_id,
+    row.tool,
+    row.args,
+    row.summary,
+    row.status,
+    row.created_at,
+  ]);
   return toProposal(row);
 }
 
@@ -133,7 +164,10 @@ export async function confirmProposal(
   d: { db: SqlDb; processor: Pick<Processor, 'submitNote' | 'resubmitAfterEdit'> },
   id: string,
 ): Promise<Proposal> {
-  const { changes } = await d.db.run("UPDATE proposals SET status = 'confirmed', resolved_at = ? WHERE id = ? AND status = 'pending'", [nowIso(), id]);
+  const { changes } = await d.db.run("UPDATE proposals SET status = 'confirmed', resolved_at = ? WHERE id = ? AND status = 'pending'", [
+    nowIso(),
+    id,
+  ]);
   if (changes === 0) return load(d.db, id);
   const p = await load(d.db, id);
   let ok = false;

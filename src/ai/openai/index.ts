@@ -66,7 +66,12 @@ export function createOpenAI(cfg: { apiKey: string; chatModel: string; fetchImpl
     },
 
     llm: {
-      async structured<T>(a: { system: string; messages: { role: 'user' | 'assistant'; content: string }[]; schemaName: string; schema: object }) {
+      async structured<T>(a: {
+        system: string;
+        messages: { role: 'user' | 'assistant'; content: string }[];
+        schemaName: string;
+        schema: object;
+      }) {
         const res = await post('/v1/chat/completions', {
           model: cfg.chatModel,
           ...reasoningParams(cfg.chatModel),
@@ -89,12 +94,21 @@ export function createOpenAI(cfg: { apiKey: string; chatModel: string; fetchImpl
           stream: true,
           messages: toApiMessages(a.system, a.messages),
           ...(a.tools?.length
-            ? { tools: a.tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } })) }
+            ? {
+                tools: a.tools.map((t) => ({
+                  type: 'function',
+                  function: { name: t.name, description: t.description, parameters: t.parameters },
+                })),
+              }
             : {}),
         });
         const pending = new Map<number, ToolCall>();
         for await (const payload of readSse(res)) {
-          let evt: { choices?: { delta?: { content?: string; tool_calls?: { index: number; id?: string; function?: { name?: string; arguments?: string } }[] } }[] };
+          let evt: {
+            choices?: {
+              delta?: { content?: string; tool_calls?: { index: number; id?: string; function?: { name?: string; arguments?: string } }[] };
+            }[];
+          };
           try {
             evt = JSON.parse(payload);
           } catch {

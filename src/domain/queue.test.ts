@@ -12,7 +12,8 @@ const now = () => clock;
 const advance = (ms: number) => (clock = new Date(clock.getTime() + ms));
 
 const extraction = {
-  title: 'Revisão do carro', kind: 'task',
+  title: 'Revisão do carro',
+  kind: 'task',
   dates: [{ date: '2026-11-27', time: null, label: 'sexta' }],
   actions: [{ text: 'Levar o carro na revisão', due_date: '2026-11-27' }],
   people: [],
@@ -85,7 +86,11 @@ test('sem jobs e sem chave: não pausa', async () => {
 });
 
 test('401: pausa auth sem consumir tentativa', async () => {
-  const llm: LLM = fakeLLM({ structured: () => { throw new AiError('auth', '401'); } });
+  const llm: LLM = fakeLLM({
+    structured: () => {
+      throw new AiError('auth', '401');
+    },
+  });
   const ai = clients({ llm });
   const p = createProcessor({ db, ai: () => ai, now });
   const n = await createNote(db, { source: 'text', text: 'x' });
@@ -97,7 +102,12 @@ test('401: pausa auth sem consumir tentativa', async () => {
 
 test('backoff exponencial e failed na quinta falha', async () => {
   let calls = 0;
-  const llm = fakeLLM({ structured: () => { calls++; throw new AiError('server', '500'); } });
+  const llm = fakeLLM({
+    structured: () => {
+      calls++;
+      throw new AiError('server', '500');
+    },
+  });
   const ai = clients({ llm });
   const p = createProcessor({ db, ai: () => ai, now });
   const n = await createNote(db, { source: 'text', text: 'x' });
@@ -125,7 +135,11 @@ test('backoff exponencial e failed na quinta falha', async () => {
 });
 
 test('erro de rede pausa network e consome tentativa com backoff', async () => {
-  const llm = fakeLLM({ structured: () => { throw new AiError('network', 'offline'); } });
+  const llm = fakeLLM({
+    structured: () => {
+      throw new AiError('network', 'offline');
+    },
+  });
   const ai = clients({ llm });
   const p = createProcessor({ db, ai: () => ai, now });
   const n = await createNote(db, { source: 'text', text: 'x' });
@@ -193,7 +207,9 @@ test('resubmitAfterEdit refaz extract e embed', async () => {
 });
 
 test('retryNote de nota de voz sem texto volta para transcribe', async () => {
-  const transcriber = fakeTranscriber(async () => { throw new AiError('server', '500'); });
+  const transcriber = fakeTranscriber(async () => {
+    throw new AiError('server', '500');
+  });
   const ai = clients({ transcriber });
   const p = createProcessor({ db, ai: () => ai, now });
   const n = await createNote(db, { source: 'voice', audioPath: 'file:///a.m4a' });

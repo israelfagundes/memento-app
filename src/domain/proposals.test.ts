@@ -18,9 +18,11 @@ beforeEach(async () => {
 async function noteWithAction() {
   const n = await createNote(db, { source: 'text', text: 'ligar pro contador' });
   await replaceExtraction(db, n.id, {
-    title: 'Contador', kind: 'task',
+    title: 'Contador',
+    kind: 'task',
     dates: [{ date: '2026-11-27', time: null, label: 'sexta' }],
-    actions: [{ text: 'Ligar pro contador', dueDate: null }], people: [],
+    actions: [{ text: 'Ligar pro contador', dueDate: null }],
+    people: [],
   });
   return (await getNote(db, n.id))!;
 }
@@ -44,10 +46,20 @@ test('marcar_acao com id inexistente devolve erro e não cria nada', async () =>
 
 test('validação de argumentos das outras ferramentas', async () => {
   expect(await createProposal(db, { conversationId: conv, tool: 'criar_nota', args: { texto: '  ' } })).toHaveProperty('error');
-  expect(await createProposal(db, { conversationId: conv, tool: 'editar_nota', args: { id: 'nope', novo_texto: 'x' } })).toHaveProperty('error');
+  expect(await createProposal(db, { conversationId: conv, tool: 'editar_nota', args: { id: 'nope', novo_texto: 'x' } })).toHaveProperty(
+    'error',
+  );
   const n = await noteWithAction();
-  expect(await createProposal(db, { conversationId: conv, tool: 'editar_data', args: { data_id: n.dates[0].id, data: '2026-02-30' } })).toHaveProperty('error');
-  expect(await createProposal(db, { conversationId: conv, tool: 'editar_data', args: { data_id: n.dates[0].id, data: '2026-11-30', hora: '25:00' } })).toHaveProperty('error');
+  expect(
+    await createProposal(db, { conversationId: conv, tool: 'editar_data', args: { data_id: n.dates[0].id, data: '2026-02-30' } }),
+  ).toHaveProperty('error');
+  expect(
+    await createProposal(db, {
+      conversationId: conv,
+      tool: 'editar_data',
+      args: { data_id: n.dates[0].id, data: '2026-11-30', hora: '25:00' },
+    }),
+  ).toHaveProperty('error');
 });
 
 test('confirmar marcar_acao deixa a ação feita', async () => {
@@ -77,7 +89,9 @@ test('confirmar 2x em paralelo também não duplica', async () => {
 
 test('confirmar editar_nota atualiza texto e reprocessa', async () => {
   const n = await noteWithAction();
-  const p = ok(await createProposal(db, { conversationId: conv, tool: 'editar_nota', args: { id: n.id, novo_texto: 'ligar pro contador segunda' } }));
+  const p = ok(
+    await createProposal(db, { conversationId: conv, tool: 'editar_nota', args: { id: n.id, novo_texto: 'ligar pro contador segunda' } }),
+  );
   await confirmProposal({ db, processor }, p.id);
   expect((await getNote(db, n.id))!.text).toBe('ligar pro contador segunda');
   expect(processor.resubmitAfterEdit).toHaveBeenCalledWith(n.id);
@@ -85,7 +99,13 @@ test('confirmar editar_nota atualiza texto e reprocessa', async () => {
 
 test('confirmar editar_data atualiza a data', async () => {
   const n = await noteWithAction();
-  const p = ok(await createProposal(db, { conversationId: conv, tool: 'editar_data', args: { data_id: n.dates[0].id, data: '2026-11-30', hora: '09:00' } }));
+  const p = ok(
+    await createProposal(db, {
+      conversationId: conv,
+      tool: 'editar_data',
+      args: { data_id: n.dates[0].id, data: '2026-11-30', hora: '09:00' },
+    }),
+  );
   expect(p.summary).toBe('Mudar a data "sexta" para 30/11 às 09:00');
   await confirmProposal({ db, processor }, p.id);
   expect((await getNote(db, n.id))!.dates[0]).toMatchObject({ date: '2026-11-30', time: '09:00' });
