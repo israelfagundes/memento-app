@@ -15,10 +15,10 @@ Data da especificação: 2026-11-27.
 ```
 ┌──────────────────────── App (Android) ────────────────────────┐
 │ UI (expo-router + drawer)                                      │
-│   Notas (home) · Nota · Perguntar (chat) · Configurações       │
+│   Notas (home) · Nota · Conversar (chat) · Configurações       │
 │                                                                │
 │ Domínio                                                        │
-│   NoteService · ProcessingQueue · Retriever · ChatService      │
+│   NoteService · ProcessingQueue · Retriever · ChatAgent        │
 │                                                                │
 │ Portas (interfaces trocáveis)                                  │
 │   Transcriber · Embedder · LLM                                 │
@@ -46,6 +46,7 @@ Data da especificação: 2026-11-27.
 | `jobs` | `id`, `note_id`, `step` (`transcribe` \| `extract` \| `embed`), `attempts`, `next_run_at`, `last_error?` |
 | `conversations` | `id`, `created_at`, `title?` |
 | `messages` | `id`, `conversation_id`, `role` (`user` \| `assistant`), `content`, `cited_note_ids` (JSON), `created_at` |
+| `proposals` | `id`, `message_id`, `conversation_id`, `tool` (`criar_nota` \| `marcar_acao` \| `editar_nota` \| `editar_data`), `args` (JSON), `summary` (texto do card), `status` (`pending` \| `confirmed` \| `cancelled` \| `failed`), `created_at`, `resolved_at?` |
 
 Migrações versionadas com `PRAGMA user_version`.
 
@@ -81,19 +82,36 @@ Para cada nota: `transcribe` (só voz) → `extract` → `embed`.
 - **Embeddings:** `text-embedding-3-small`. Notas com até cerca de 250 palavras geram um chunk. Notas maiores são divididas em trechos de cerca de 200 palavras com sobreposição de cerca de 30, quebrando em fim de frase. O título é prefixado em cada chunk.
 - **Edição** do texto de uma nota reenfileira `extract` e `embed`. O estado `done` das ações é preservado quando o texto da ação continua igual.
 
-### 4.3 Perguntar (chat)
+### 4.3 Conversar (chat com as notas)
 
-- Acessado pelo drawer (☰). Lista de conversas no estilo do ChatGPT e uma barra de composição com texto e voz (o mesmo gesto; a voz é transcrita e enviada como pergunta, **nunca vira nota**).
-- **Só leitura:** o chat não cria nem altera notas.
-- **Recuperação (busca híbrida):**
-  1. **Interpretação da pergunta** (LLM com *structured outputs*), usando a data e hora atuais e as últimas mensagens da conversa: devolve `{ date_range?: {from, to}, include_done: bool, search_query: string }`. Exemplo: "e amanhã?", depois de "o que tenho hoje?", resolve para o intervalo de amanhã.
-  2. **Filtro estruturado:** as notas com `note_dates` ou `note_actions.due_date` no intervalo, ou criadas no intervalo quando a pergunta é sobre "o que anotei ontem".
-  3. **Busca vetorial:** o embedding de `search_query` contra todos os `chunks`, por cosseno em memória, top-k = 8.
-  4. **Fusão:** a união dos dois conjuntos, sem duplicatas e limitada a cerca de 12 notas. As notas do filtro de data têm prioridade.
-- **Resposta:** gerada em streaming pelo LLM (`gpt-4.1-mini` ou o modelo equivalente atual, configurável). O contexto inclui, para cada nota, `id`, data e hora de criação (por extenso, com dia da semana), título, texto, datas extraídas e ações com estado. As ações concluídas são marcadas como feitas e não aparecem como pendentes.
-  - O prompt exige: responder só com base nas notas, **citar quando foram feitas** e, se não houver nada, dizer que não há nada (sem inventar).
-  - **Insights** quando o contexto permitir: algo pendente há X dias, um assunto que aparece em várias notas, notas relacionadas, conflitos de data e hora.
-  - As citações vêm como marcadores `[[note:<id>]]`, que a UI transforma em **cards clicáveis** ("📝 Terça, 24/11, 14:32 — Revisão do carro") que abrem a nota.
+O chat é uma **forma de interagir com as notas**, não só de fazer perguntas. Exemplos: *"o que tenho hoje?"*, *"resume minha semana"*, *"escreve um e-mail pro contador com base no que anotei"*, *"já liguei pro contador"*, *"anota aí: comprar pão"*, *"muda a revisão do carro para segunda"*.
+
+- Acessado pelo drawer (☰) em **"Conversar"**. Lista de conversas no estilo do ChatGPT e uma barra de composição com texto e voz (o mesmo gesto; a voz é transcrita e enviada como mensagem, **nunca vira nota por si só**).
+- **Escopo: só as notas.** O chat responde e trabalha **apenas a partir das notas**: pode responder, resumir, comparar, redigir textos a partir delas e propor alterações. Pedidos sem relação com as notas ("qual a capital da Austrália?") são recusados com uma frase curta. Conhecimento geral só entra como apoio a uma tarefa sobre as notas.
+- **Agente com ferramentas** (function calling da OpenAI, com o modelo configurável e padrão `gpt-4.1-mini` ou o mini atual). Em cada mensagem do usuário, o LLM roda num loop de no máximo 6 rodadas de ferramentas e depois responde em streaming.
+  - **Ferramentas de leitura** (executadas direto, quantas vezes o LLM precisar):
+    - `buscar_notas({ consulta?, de?, ate?, campo_data?: 'mencionada'|'criada', incluir_feitas?, limite? })`: **busca híbrida**.
+      1. **Filtro estruturado** se houver período: notas com `note_dates` ou `note_actions.due_date` no intervalo (`mencionada`, o padrão), ou com `created_at` no intervalo (`criada`, para "o que anotei ontem"). Ações feitas ficam de fora, a menos que `incluir_feitas` seja verdadeiro.
+      2. **Busca vetorial** se houver `consulta`: embedding contra todos os `chunks`, por cosseno em memória, top-k = 8.
+      3. **Fusão:** a união dos dois resultados, sem duplicatas, com prioridade para as notas do filtro de data e limite de 12 (ou `limite`).
+      4. Devolve, para cada nota: `id`, data de criação por extenso, há quantos dias foi criada, título, texto (truncado em cerca de 1 500 caracteres), datas (com `id`) e ações (com `id` e estado).
+    - `ver_nota({ id })`: a nota completa.
+  - **Ferramentas de escrita** (**nunca executam direto**): cada chamada vira uma **proposta** exibida como card no chat ("Marcar 'Ligar pro contador' como feita? [Confirmar] [Cancelar]"). Só ao confirmar a alteração é aplicada.
+    - `criar_nota({ texto })`: cria uma nota de texto e a manda para a fila.
+    - `marcar_acao({ acao_id, feita })`
+    - `editar_nota({ id, novo_texto })`: reprocessa a nota (extração e embeddings).
+    - `editar_data({ data_id, data, hora? })`
+    - **Apagar não existe no chat.** Só pela tela da nota.
+  - Ao LLM, a ferramenta de escrita devolve `"proposta enviada ao usuário; aguardando confirmação"`. A resposta deve dizer o que foi proposto, sem afirmar que já foi feito.
+- **System prompt:** contém a data e hora atuais (com dia da semana e fuso) e exige:
+  - buscar antes de afirmar que não há nada;
+  - responder só com base no que as ferramentas devolveram;
+  - **dizer quando as notas foram feitas**;
+  - não tratar ações feitas como pendentes;
+  - recusar o que for fora do escopo;
+  - **insights** quando o contexto sustentar: algo pendente há X dias, um assunto recorrente, notas relacionadas, conflitos de data e hora.
+- **Contexto de conversa:** as mensagens anteriores (do usuário e as respostas finais, com o resultado das propostas) entram no histórico, então "e amanhã?" funciona depois de "o que tenho hoje?". As chamadas intermediárias de ferramenta não são persistidas.
+- **Citações:** marcadores `[[note:<id>]]` no texto, transformados pela UI em **cards clicáveis** ("📝 Terça, 24/11, 14:32 — Revisão do carro") que abrem a nota. Só valem ids que as ferramentas devolveram nessa rodada.
 
 ### 4.4 Notas
 
@@ -114,7 +132,7 @@ Para cada nota: `transcribe` (só voz) → `extract` → `embed`.
 
 ## 5. Interface
 
-- **Navegação:** `expo-router` com **drawer** (☰ no canto superior esquerdo). A home é a lista de notas, e o drawer leva a Perguntar (e ao histórico de conversas) e a Configurações.
+- **Navegação:** `expo-router` com **drawer** (☰ no canto superior esquerdo). A home é a lista de notas, e o drawer leva a Conversar (e ao histórico de conversas) e a Configurações.
 - **Visual:** minimalista neutro, no estilo do app do ChatGPT. Branco ou preto, escala de cinzas, fonte do sistema ou Inter, quase nenhuma cor de destaque. **Claro e escuro seguindo o sistema.**
 - **Gesto do microfone:** Reanimated + Gesture Handler + `expo-haptics`. Durante a gravação, um contador de tempo e uma onda sonora (metering do `expo-audio`).
 - **Skills de UI a usar na implementação:** `frontend-design`, `expo:expo-design-system`, `expo:expo-animation`, `expo:expo-router`.
@@ -132,7 +150,7 @@ Testes unitários (Jest) para:
 - Montagem do prompt de extração e validação ou normalização do JSON extraído.
 - Chunking.
 - Similaridade por cosseno e fusão dos resultados (filtro de data mais vetorial).
-- Montagem do contexto do chat e parsing das citações `[[note:id]]`.
+- Ferramentas do chat (busca híbrida, serialização das notas), loop do agente com um LLM fake, propostas (criação, confirmação idempotente, cancelamento) e parsing das citações `[[note:id]]`.
 - Fila: transições de estado, backoff e retomada.
 
 As portas (`Transcriber`, `Embedder`, `LLM`) têm *fakes* para os testes. A UI é validada manualmente no aparelho.
@@ -144,12 +162,13 @@ As portas (`Transcriber`, `Embedder`, `LLM`) têm *fakes* para os testes. A UI �
 3. Marcar a ação como feita. A mesma pergunta deixa de tratá-la como pendente.
 4. Editar a transcrição de uma nota: as datas e ações extraídas se atualizam.
 5. Exportar o backup, apagar os dados do app, importar e ter tudo de volta, incluindo os áudios.
-6. Claro e escuro corretos. O gesto de segurar, travar e cancelar funciona com feedback háptico.
+6. No chat, "já liguei pro contador" gera um card de proposta. Ao confirmar, a ação fica feita. Ao cancelar, nada muda. "Qual a capital da Austrália?" é recusado.
+7. Claro e escuro corretos. O gesto de segurar, travar e cancelar funciona com feedback háptico.
 
 ## 9. Roadmap (fora do MVP)
 
 - Widget na tela inicial do Android.
-- Concluir ações por voz ou texto ("já liguei pro contador"), com confirmação.
+- Apagar notas pelo chat (com confirmação).
 - Notificação matinal e resumo semanal.
 - Tela de padrões e temas recorrentes.
 - Backup automático no Google Drive.
