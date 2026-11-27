@@ -34,6 +34,7 @@ export function createProcessor(deps: ProcessorDeps) {
   const now = deps.now ?? (() => new Date());
   let running = false;
   let suspended = false;
+  let lastPaused: RunResult['paused'] = null;
   let idle: Promise<unknown> = Promise.resolve();
 
   async function enqueue(noteId: string, step: Step) {
@@ -183,7 +184,7 @@ export function createProcessor(deps: ProcessorDeps) {
     },
 
     async runOnce(): Promise<RunResult> {
-      if (running || suspended) return { processed: 0, attempted: 0, paused: null };
+      if (running || suspended) return { processed: 0, attempted: 0, paused: lastPaused };
       running = true;
       let done!: () => void;
       idle = new Promise<void>((r) => (done = r));
@@ -195,9 +196,15 @@ export function createProcessor(deps: ProcessorDeps) {
             'SELECT id, note_id, step, attempts FROM jobs WHERE next_run_at <= ? ORDER BY next_run_at, rowid LIMIT 1',
             [now().toISOString()],
           );
-          if (!job) return { processed, attempted, paused: null };
+          if (!job) {
+            lastPaused = null;
+            return { processed, attempted, paused: null };
+          }
           const ai = deps.ai();
-          if (!ai) return { processed, attempted, paused: 'no_key' };
+          if (!ai) {
+            lastPaused = 'no_key';
+            return { processed, attempted, paused: 'no_key' };
+          }
           attempted++;
           try {
             await runStep(job, ai);
@@ -206,6 +213,7 @@ export function createProcessor(deps: ProcessorDeps) {
             // Sem chave válida ou sem rede: pausa sem consumir tentativa (a nota espera, nunca vira failed por isso).
             if (err instanceof AiError && (err.kind === 'auth' || err.kind === 'network')) {
               await setNoteFields(db, job.note_id, { status: 'pending' });
+              lastPaused = err.kind;
               return { processed, attempted, paused: err.kind };
             }
             await recordFailure(job, err);

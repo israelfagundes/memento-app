@@ -3,9 +3,11 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useState } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { KeyboardProvider } from 'react-native-keyboard-controller';
 
 import { AppProvider } from '@/core/AppContext';
 import { useTheme } from '@/theme/useTheme';
+import { AppToaster } from '@/ui/AppToaster';
 import { BrandIntro } from '@/ui/BrandIntro';
 
 // A splash nativa fica até a abertura animada assumir (BrandIntro).
@@ -18,9 +20,11 @@ export default function RootLayout() {
   const onIntroDone = useCallback(() => setIntroDone(true), []);
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <AppProvider onReady={onReady}>
-        <ThemedStack />
-      </AppProvider>
+      <KeyboardProvider>
+        <AppProvider onReady={onReady}>
+          <ThemedStack />
+        </AppProvider>
+      </KeyboardProvider>
       {introDone ? null : <BrandIntro ready={ready} onDone={onIntroDone} />}
     </GestureHandlerRootView>
   );
@@ -48,6 +52,7 @@ function ThemedStack() {
         <Stack.Screen name="(drawer)" options={{ headerShown: false }} />
         <Stack.Screen name="note/[id]" options={{ title: '' }} />
       </Stack>
+      <AppToaster />
     </ThemeProvider>
   );
 }

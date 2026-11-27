@@ -1,6 +1,8 @@
 import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
-import { KeyboardAvoidingView, Pressable, ScrollView, SectionList, Text, TextInput, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, SectionList, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
+import { toast } from 'sonner-native';
 
 import { useApp } from '@/core/AppContext';
 import { storeRecording } from '@/core/audioFiles';
@@ -27,6 +29,7 @@ export default function NotesScreen() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [kind, setKind] = useState<NoteKind | undefined>();
+  const [refreshing, setRefreshing] = useState(false);
 
   useLayoutEffect(() => {
     navigation.setOptions({
@@ -59,19 +62,26 @@ export default function NotesScreen() {
 
   const sections = useMemo(() => groupByDay(notes ?? []), [notes]);
 
+  /** Depois de salvar: avisa se a nota vai esperar (sem rede ou sem chave). */
+  const afterSave = (what: 'voz' | 'texto') => {
+    bumpData();
+    kickQueue();
+    const later = what === 'voz' ? 'Vai ser transcrita' : 'Vai ser organizada';
+    if (queueStatus.paused === 'network') toast('Nota salva', { description: `${later} quando a internet voltar.` });
+    else if (queueStatus.paused) toast('Nota salva', { description: `${later} quando a chave da OpenAI estiver configurada.` });
+  };
+
   const addTextNote = async (text: string) => {
     const n = await createNote(db, { source: 'text', text });
     await processor.submitNote(n.id);
-    bumpData();
-    kickQueue();
+    afterSave('texto');
   };
 
   const addVoiceNote = async (r: { uri: string; durationMs: number }) => {
     const audioPath = await storeRecording(r.uri, newId());
     const n = await createNote(db, { source: 'voice', audioPath, audioDurationMs: r.durationMs });
     await processor.submitNote(n.id);
-    bumpData();
-    kickQueue();
+    afterSave('voz');
   };
   const capture = useVoiceCapture(addVoiceNote);
 
@@ -89,6 +99,17 @@ export default function NotesScreen() {
     await processor.retryNote(id);
     bumpData();
     kickQueue();
+  };
+
+  /** Puxar para atualizar: tenta processar a fila agora e recarrega a lista. */
+  const onRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await kickQueue();
+      await load();
+    } finally {
+      setRefreshing(false);
+    }
   };
 
   const filtering = !!search.trim() || !!kind;
@@ -144,42 +165,46 @@ export default function NotesScreen() {
         </View>
       ) : null}
       <QueueBanner status={queueStatus} />
-      {notes && notes.length === 0 ? (
-        filtering ? (
-          <EmptyState title="Nada encontrado" body="Tente outra palavra ou remova o filtro." />
-        ) : (
-          <EmptyState title="Nenhuma nota ainda" body="Segure o microfone para gravar, ou escreva abaixo." />
-        )
-      ) : (
-        <SectionList
-          sections={sections}
-          keyExtractor={(n) => n.id}
-          keyboardShouldPersistTaps="handled"
-          renderSectionHeader={({ section }) => (
-            <Text
-              style={[
-                type.section,
-                {
-                  color: colors.textMuted,
-                  paddingHorizontal: space.lg,
-                  paddingTop: space.lg,
-                  paddingBottom: space.xs,
-                  backgroundColor: colors.bg,
-                },
-              ]}
-            >
-              {section.title}
-            </Text>
-          )}
-          renderItem={({ item }) => (
-            <NoteRow
-              note={item}
-              onPress={() => router.push({ pathname: '/note/[id]', params: { id: item.id } })}
-              onRetry={() => retry(item.id)}
-            />
-          )}
-        />
-      )}
+      <SectionList
+        sections={sections}
+        keyExtractor={(n) => n.id}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ flexGrow: 1 }}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.text]} progressBackgroundColor={colors.surface} />
+        }
+        ListEmptyComponent={
+          notes === null ? undefined : filtering ? (
+            <EmptyState title="Nada encontrado" body="Tente outra palavra ou remova o filtro." />
+          ) : (
+            <EmptyState title="Nenhuma nota ainda" body="Segure o microfone para gravar, ou escreva abaixo." />
+          )
+        }
+        renderSectionHeader={({ section }) => (
+          <Text
+            style={[
+              type.section,
+              {
+                color: colors.textMuted,
+                paddingHorizontal: space.lg,
+                paddingTop: space.lg,
+                paddingBottom: space.xs,
+                backgroundColor: colors.bg,
+              },
+            ]}
+          >
+            {section.title}
+          </Text>
+        )}
+        renderItem={({ item }) => (
+          <NoteRow
+            note={item}
+            paused={queueStatus.paused}
+            onPress={() => router.push({ pathname: '/note/[id]', params: { id: item.id } })}
+            onRetry={() => retry(item.id)}
+          />
+        )}
+      />
       <VoiceComposer onSendText={addTextNote} onRecorded={addVoiceNote} capture={capture} />
     </KeyboardAvoidingView>
   );

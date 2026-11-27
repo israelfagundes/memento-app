@@ -1,12 +1,15 @@
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
-import { KeyboardAvoidingView, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Pressable, Text, TextInput, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
+import { toast } from 'sonner-native';
 
 import { useApp } from '@/core/AppContext';
 import { deleteAudio } from '@/core/audioFiles';
 import { pickDateTime } from '@/core/pickDateTime';
 import { deleteAction, deleteDate, deleteNote, getNote, setActionDone, updateAction, updateDate, updateNoteText } from '@/domain/notes';
 import type { NoteAction, NoteDate, NoteDetail } from '@/domain/types';
+import { noteStatusLabel } from '@/lib/noteStatus';
 import { formatNoteStamp } from '@/lib/time';
 import { radius, space, type } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
@@ -20,7 +23,7 @@ type SheetState = { title?: string; message?: string; options: SheetOption[] } |
 
 export default function NoteScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { db, processor, dataVersion, bumpData, kickQueue } = useApp();
+  const { db, processor, dataVersion, bumpData, kickQueue, queueStatus } = useApp();
   const { colors } = useTheme();
   const navigation = useNavigation();
   const [note, setNote] = useState<NoteDetail | null | undefined>(undefined);
@@ -55,6 +58,7 @@ export default function NoteScreen() {
             deleteAudio(audioPath);
             bumpData();
             router.back();
+            toast('Nota apagada');
           },
         },
       ],
@@ -83,6 +87,8 @@ export default function NoteScreen() {
     );
 
   const processing = note.status === 'pending' || note.status === 'processing';
+  const statusLabel = noteStatusLabel(note, queueStatus.paused);
+  const waiting = statusLabel?.kind === 'waiting';
 
   const saveText = async () => {
     if (editing === null) return;
@@ -129,8 +135,12 @@ export default function NoteScreen() {
   );
 
   return (
-    <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: colors.bg }}>
-      <ScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl * 2 }} keyboardShouldPersistTaps="handled">
+    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      <KeyboardAwareScrollView
+        bottomOffset={space.xl}
+        contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl * 2 }}
+        keyboardShouldPersistTaps="handled"
+      >
         <Text style={[type.small, { color: colors.textMuted, marginBottom: space.md }]}>
           {formatNoteStamp(note.createdAt)} · {note.source === 'voice' ? 'nota de voz' : 'nota escrita'}
         </Text>
@@ -170,7 +180,7 @@ export default function NoteScreen() {
             style={{ marginTop: space.lg }}
           >
             <Text style={[type.body, { color: note.text ? colors.text : colors.textMuted }]}>
-              {note.text || (processing ? 'Transcrevendo…' : 'Sem texto.')}
+              {note.text || (waiting ? statusLabel.text : processing ? 'Transcrevendo…' : 'Sem texto.')}
             </Text>
           </Pressable>
         )}
@@ -190,7 +200,9 @@ export default function NoteScreen() {
 
         {processing ? (
           <View style={{ marginTop: space.xl, gap: space.sm }}>
-            <Text style={[type.small, { color: colors.textMuted }]}>Organizando datas e ações…</Text>
+            <Text style={[type.small, { color: colors.textMuted }]}>
+              {waiting ? 'Datas e ações aparecem aqui depois que a nota for processada.' : 'Organizando datas e ações…'}
+            </Text>
             <View style={{ height: 14, width: '60%', borderRadius: 7, backgroundColor: colors.surface }} />
             <View style={{ height: 14, width: '40%', borderRadius: 7, backgroundColor: colors.surface }} />
           </View>
@@ -251,7 +263,7 @@ export default function NoteScreen() {
             ) : null}
           </>
         )}
-      </ScrollView>
+      </KeyboardAwareScrollView>
       <Sheet
         visible={!!sheet}
         title={sheet?.title}
@@ -259,7 +271,7 @@ export default function NoteScreen() {
         options={sheet?.options ?? []}
         onClose={() => setSheet(null)}
       />
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 

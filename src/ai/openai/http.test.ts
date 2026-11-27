@@ -1,5 +1,5 @@
 import { AiError } from '../ports';
-import { openaiFetch, parseSse } from './http';
+import { openaiFetch, parseSse, readSse } from './http';
 
 test('parseSse separa eventos e ignora [DONE]', () => {
   expect(parseSse('data: {"a":1}\n\ndata: {"a":2}\n\ndata: [DONE]\n\n')).toEqual({ events: ['{"a":1}', '{"a":2}'], rest: '' });
@@ -41,4 +41,42 @@ test('envia Authorization Bearer e a URL base', async () => {
   const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
   expect(url).toBe('https://api.openai.com/v1/models');
   expect((init.headers as Record<string, string>).Authorization).toBe('Bearer sk-1');
+});
+
+describe('timeouts', () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  test('requisição pendurada vira AiError(network) depois do timeout', async () => {
+    const hanging = ((_u: string, init: RequestInit) =>
+      new Promise((_r, reject) => init.signal?.addEventListener('abort', () => reject(new Error('aborted'))))) as unknown as typeof fetch;
+    const p = openaiFetch(hanging, 'k', '/v1/x', {}, 5_000).catch((e) => e);
+    await jest.advanceTimersByTimeAsync(5_001);
+    const err = await p;
+    expect(err).toBeInstanceOf(AiError);
+    expect(err.kind).toBe('network');
+  });
+
+  test('stream parado no meio vira AiError(network) depois do timeout de inatividade', async () => {
+    const enc = new TextEncoder();
+    let first = true;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (first) {
+          first = false;
+          controller.enqueue(enc.encode('data: {"a":1}\n\n'));
+        }
+        return new Promise(() => {}); // nunca mais envia nada
+      },
+    });
+    const events: string[] = [];
+    const p = (async () => {
+      for await (const e of readSse({ body } as unknown as Response, 3_000)) events.push(e);
+    })().catch((e) => e);
+    await jest.advanceTimersByTimeAsync(3_001);
+    const err = await p;
+    expect(events).toEqual(['{"a":1}']);
+    expect(err).toBeInstanceOf(AiError);
+    expect(err.kind).toBe('network');
+  });
 });

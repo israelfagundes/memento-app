@@ -293,3 +293,26 @@ test('suspend espera a rodada atual terminar e impede novas até resume', async 
   p.resume();
   expect((await p.runOnce()).processed).toBeGreaterThan(0);
 });
+
+test('runOnce concorrente devolve o último motivo de pausa (o aviso não some)', async () => {
+  let release!: () => void;
+  let calls = 0;
+  const llm = fakeLLM({
+    structured: async () => {
+      calls++;
+      if (calls === 1) throw new AiError('network', 'offline');
+      await new Promise<void>((r) => (release = r));
+      return extraction;
+    },
+  });
+  const ai = clients({ llm });
+  const p = createProcessor({ db, ai: () => ai, now });
+  const n = await createNote(db, { source: 'text', text: 'x' });
+  await p.submitNote(n.id);
+  expect((await p.runOnce()).paused).toBe('network');
+  const running = p.runOnce();
+  await new Promise((r) => setTimeout(r, 0));
+  expect((await p.runOnce()).paused).toBe('network');
+  release();
+  expect((await running).paused).toBe(null);
+});

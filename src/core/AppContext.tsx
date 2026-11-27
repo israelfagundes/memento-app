@@ -24,7 +24,8 @@ interface AppState {
   /** Incrementa sempre que a fila conclui algo ou os dados mudam: telas usam para recarregar. */
   dataVersion: number;
   bumpData(): void;
-  kickQueue(): void;
+  /** Roda a fila agora; resolve quando a rodada termina. */
+  kickQueue(): Promise<void>;
   refreshAi(): Promise<void>;
   themePref: ThemePref;
   setThemePref(p: ThemePref): Promise<void>;

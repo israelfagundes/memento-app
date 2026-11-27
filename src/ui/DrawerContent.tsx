@@ -11,6 +11,7 @@ import { deleteConversation, listConversations, type Conversation } from '@/doma
 import { space, type } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
 
+import { BrandMark } from './BrandMark';
 import { Sheet } from './Sheet';
 
 function Row({
@@ -76,6 +77,21 @@ export function DrawerContent(props: DrawerContentComponentProps) {
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <DrawerContentScrollView {...props} contentContainerStyle={{ paddingHorizontal: space.sm, gap: 2 }}>
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: space.md,
+            paddingHorizontal: space.md,
+            paddingTop: space.sm,
+            paddingBottom: space.lg,
+          }}
+        >
+          <BrandMark size={26} color={colors.text} />
+          <Text style={[type.title, { color: colors.text }]} accessibilityRole="header">
+            Memento
+          </Text>
+        </View>
         <Row icon="notes" label="Notas" active={pathname === '/'} onPress={() => go(() => router.navigate('/'))} />
         <Row icon="add-comment" label="Nova conversa" active={pathname === '/chat'} onPress={() => go(() => router.navigate('/chat'))} />
         {convs.length ? (

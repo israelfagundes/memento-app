@@ -64,7 +64,11 @@ export const TOOL_DEFS: ToolDef[] = [
     description: 'PROPÕE mudar uma data extraída de uma nota (pelo id da data). Só é aplicada se o usuário confirmar.',
     parameters: {
       type: 'object',
-      properties: { data_id: { type: 'string' }, data: ymd, hora: { type: ['string', 'null'], description: 'HH:mm. Omitir mantém o horário atual; null remove o horário.' } },
+      properties: {
+        data_id: { type: 'string' },
+        data: ymd,
+        hora: { type: ['string', 'null'], description: 'HH:mm. Omitir mantém o horário atual; null remove o horário.' },
+      },
       required: ['data_id', 'data'],
       additionalProperties: false,
     },

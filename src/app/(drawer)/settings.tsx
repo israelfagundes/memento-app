@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
+import { toast } from 'sonner-native';
 
 import { DEFAULT_CHAT_MODEL } from '@/ai/openai/index';
 import { useApp } from '@/core/AppContext';
@@ -26,7 +28,6 @@ export default function SettingsScreen() {
   const [hasKey, setHasKey] = useState(false);
   const [key, setKey] = useState('');
   const [model, setModel] = useState('');
-  const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [sheet, setSheet] = useState<{ title?: string; message?: string; options: SheetOption[] } | null>(null);
 
@@ -44,11 +45,10 @@ export default function SettingsScreen() {
 
   const withBusy = (label: string, fn: () => Promise<void>) => async () => {
     setBusy(label);
-    setMsg(null);
     try {
       await fn();
     } catch (e) {
-      setMsg(e instanceof Error ? e.message : String(e));
+      toast.error('Algo deu errado', { description: e instanceof Error ? e.message : String(e) });
     } finally {
       setBusy(null);
     }
@@ -56,26 +56,34 @@ export default function SettingsScreen() {
 
   const testKey = withBusy('test', async () => {
     const k = key.trim() || (await settings.getApiKey()) || '';
-    if (!k) return setMsg('Cole uma chave para testar.');
+    if (!k) {
+      toast('Cole uma chave para testar');
+      return;
+    }
+    const id = toast.loading('Testando a chave…');
     const r = await settings.testApiKey(k);
-    setMsg(r.ok ? 'Chave válida.' : REASON[r.reason]);
+    if (r.ok) toast.success('Chave válida', { id, description: 'A OpenAI aceitou a chave.' });
+    else toast.error('A chave não funcionou', { id, description: REASON[r.reason] });
   });
 
   const saveKey = withBusy('save', async () => {
-    if (!key.trim()) return setMsg('Cole a chave antes de salvar.');
+    if (!key.trim()) {
+      toast('Cole a chave antes de salvar');
+      return;
+    }
     await settings.setApiKey(key);
     setKey('');
     setHasKey(true);
     await refreshAi();
     kickQueue();
-    setMsg('Chave salva.');
+    toast.success('Chave salva', { description: 'As notas pendentes vão ser processadas agora.' });
   });
 
   const removeKey = withBusy('remove', async () => {
     await settings.setApiKey(null);
     setHasKey(false);
     await refreshAi();
-    setMsg('Chave removida.');
+    toast('Chave removida');
   });
 
   const saveModel = async () => {
@@ -89,7 +97,11 @@ export default function SettingsScreen() {
     const paths = await clearAudioBefore(db, before);
     paths.forEach(deleteAudio);
     bumpData();
-    setMsg(paths.length ? `${paths.length} áudio(s) apagado(s). O texto das notas foi mantido.` : 'Nenhum áudio tão antigo.');
+    if (paths.length)
+      toast.success(`${paths.length} ${paths.length === 1 ? 'áudio apagado' : 'áudios apagados'}`, {
+        description: 'O texto das notas foi mantido.',
+      });
+    else toast(`Nenhum áudio com mais de ${days} dias`);
   };
 
   const section = (label: string) => (
@@ -97,8 +109,12 @@ export default function SettingsScreen() {
   );
 
   return (
-    <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: colors.bg }}>
-      <ScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl * 2 }} keyboardShouldPersistTaps="handled">
+    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      <KeyboardAwareScrollView
+        bottomOffset={space.xl}
+        contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl * 2 }}
+        keyboardShouldPersistTaps="handled"
+      >
         {section('Chave da OpenAI')}
         <Text style={[type.small, { color: colors.textMuted, marginBottom: space.sm }]}>
           {hasKey
@@ -177,7 +193,7 @@ export default function SettingsScreen() {
                       if (await importBackup(processor)) {
                         bumpData();
                         kickQueue();
-                        setMsg('Backup importado.');
+                        toast.success('Backup importado', { description: 'Suas notas e conversas foram restauradas.' });
                       }
                     }),
                   },
@@ -209,14 +225,12 @@ export default function SettingsScreen() {
                 await processor.submitNote(n.id);
                 kickQueue();
                 bumpData();
-                setMsg('Nota de teste criada.');
+                toast.success('Nota de teste criada');
               })}
             />
           </>
         ) : null}
-
-        {msg ? <Text style={[type.small, { color: colors.text, marginTop: space.xl }]}>{msg}</Text> : null}
-      </ScrollView>
+      </KeyboardAwareScrollView>
       <Sheet
         visible={!!sheet}
         title={sheet?.title}
@@ -224,7 +238,7 @@ export default function SettingsScreen() {
         options={sheet?.options ?? []}
         onClose={() => setSheet(null)}
       />
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 

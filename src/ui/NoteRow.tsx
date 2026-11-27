@@ -1,14 +1,26 @@
 import { MaterialIcons } from '@expo/vector-icons';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 
+import type { RunResult } from '@/domain/queue';
 import type { Note } from '@/domain/types';
+import { noteStatusLabel } from '@/lib/noteStatus';
 import { space, type } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
 
-export function NoteRow({ note, onPress, onRetry }: { note: Note; onPress: () => void; onRetry: () => void }) {
+export function NoteRow({
+  note,
+  paused,
+  onPress,
+  onRetry,
+}: {
+  note: Note;
+  paused: RunResult['paused'];
+  onPress: () => void;
+  onRetry: () => void;
+}) {
   const { colors } = useTheme();
-  const busy = note.status === 'pending' || note.status === 'processing';
-  const failed = note.status === 'failed';
+  const status = noteStatusLabel(note, paused);
+  const failed = status?.kind === 'failed';
   const title = note.title ?? (note.text ? note.text.slice(0, 60) : note.source === 'voice' ? 'Nota de voz' : 'Nota');
   const preview = note.title ? note.text.replace(/\s+/g, ' ') : '';
 
@@ -29,13 +41,14 @@ export function NoteRow({ note, onPress, onRetry }: { note: Note; onPress: () =>
         <Text numberOfLines={1} style={[type.bodyStrong, { color: colors.text }]}>
           {title}
         </Text>
-        {failed ? (
-          <Text style={[type.small, { color: colors.danger }]}>Falhou, toque para tentar de novo</Text>
-        ) : busy ? (
+        {status ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-            <ActivityIndicator size="small" color={colors.textMuted} />
-            <Text style={[type.small, { color: colors.textMuted }]}>
-              {note.source === 'voice' && !note.text ? 'Transcrevendo…' : 'Processando…'}
+            {status.kind === 'working' ? <ActivityIndicator size="small" color={colors.textMuted} /> : null}
+            {status.kind === 'waiting' ? (
+              <MaterialIcons name={paused === 'network' ? 'cloud-off' : 'vpn-key'} size={14} color={colors.textMuted} />
+            ) : null}
+            <Text numberOfLines={1} style={[type.small, { color: failed ? colors.danger : colors.textMuted, flexShrink: 1 }]}>
+              {status.text}
             </Text>
           </View>
         ) : preview ? (

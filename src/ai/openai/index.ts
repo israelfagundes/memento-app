@@ -56,7 +56,8 @@ export function createOpenAI(cfg: {
         form.append('model', TRANSCRIBE_MODEL);
         form.append('languages[]', 'pt');
         const upload = cfg.uploadFetchImpl ?? globalThis.fetch;
-        const res = await openaiFetch(upload, cfg.apiKey, '/v1/audio/transcriptions', { method: 'POST', body: form });
+        // Upload de até 5 min de áudio: mais folga que as chamadas JSON.
+        const res = await openaiFetch(upload, cfg.apiKey, '/v1/audio/transcriptions', { method: 'POST', body: form }, 120_000);
         const json = (await res.json()) as { text?: unknown };
         if (typeof json.text !== 'string') throw new AiError('bad_response', 'transcrição sem texto');
         return json.text.trim();

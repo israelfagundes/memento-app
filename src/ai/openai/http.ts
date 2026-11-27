@@ -2,16 +2,42 @@ import { AiError } from '../ports';
 
 export const OPENAI_BASE = 'https://api.openai.com';
 
-/** fetch para a OpenAI com Authorization e mapeamento de erros em AiError. */
-export async function openaiFetch(fetchImpl: typeof fetch, apiKey: string, path: string, init: RequestInit): Promise<Response> {
+export const DEFAULT_TIMEOUT_MS = 60_000;
+
+/**
+ * fetch para a OpenAI com Authorization, timeout e mapeamento de erros em AiError.
+ * Sem timeout, uma requisição pendurada (rede caiu no meio) travaria a fila para sempre.
+ */
+export async function openaiFetch(
+  fetchImpl: typeof fetch,
+  apiKey: string,
+  path: string,
+  init: RequestInit,
+  timeoutMs: number = DEFAULT_TIMEOUT_MS,
+): Promise<Response> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      controller.abort();
+      reject(new AiError('network', `sem resposta em ${Math.round(timeoutMs / 1000)} s`));
+    }, timeoutMs);
+  });
   let res: Response;
   try {
-    res = await fetchImpl(`${OPENAI_BASE}${path}`, {
-      ...init,
-      headers: { ...((init.headers as Record<string, string>) ?? {}), Authorization: `Bearer ${apiKey}` },
-    });
+    res = await Promise.race([
+      fetchImpl(`${OPENAI_BASE}${path}`, {
+        ...init,
+        signal: controller.signal,
+        headers: { ...((init.headers as Record<string, string>) ?? {}), Authorization: `Bearer ${apiKey}` },
+      }),
+      timeout,
+    ]);
   } catch (e) {
+    if (e instanceof AiError) throw e;
     throw new AiError('network', e instanceof Error ? e.message : String(e));
+  } finally {
+    clearTimeout(timer);
   }
   if (res.ok) return res;
   let detail = '';
@@ -42,8 +68,8 @@ export function parseSse(buffer: string): { events: string[]; rest: string } {
   return { events, rest };
 }
 
-/** Itera os payloads SSE de uma resposta em streaming. */
-export async function* readSse(res: Response): AsyncIterable<string> {
+/** Itera os payloads SSE de uma resposta em streaming; falha se ficar `idleMs` sem receber nada. */
+export async function* readSse(res: Response, idleMs: number = DEFAULT_TIMEOUT_MS): AsyncIterable<string> {
   const body = res.body as ReadableStream<Uint8Array> | null;
   if (!body) {
     const { events } = parseSse((await res.text()) + '\n\n');
@@ -54,9 +80,21 @@ export async function* readSse(res: Response): AsyncIterable<string> {
   const decoder = new TextDecoder();
   let buf = '';
   for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buf += decoder.decode(value, { stream: true });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const idle = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new AiError('network', 'a resposta parou de chegar')), idleMs);
+    });
+    let chunk: ReadableStreamReadResult<Uint8Array>;
+    try {
+      chunk = await Promise.race([reader.read(), idle]);
+    } catch (e) {
+      reader.cancel().catch(() => undefined);
+      throw e;
+    } finally {
+      clearTimeout(timer);
+    }
+    if (chunk.done) break;
+    buf += decoder.decode(chunk.value, { stream: true });
     const { events, rest } = parseSse(buf);
     buf = rest;
     yield* events;

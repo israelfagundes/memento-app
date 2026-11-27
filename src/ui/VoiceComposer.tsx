@@ -1,8 +1,4 @@
-import { Text } from 'react-native';
-
 import { useVoiceCapture } from '@/core/useVoiceCapture';
-import { space, type } from '@/theme/tokens';
-import { useTheme } from '@/theme/useTheme';
 
 import { ComposerBar } from './ComposerBar';
 import { IconButton } from './IconButton';
@@ -24,12 +20,10 @@ export function VoiceComposer({
 }) {
   const own = useVoiceCapture(onRecorded);
   const c = capture ?? own;
-  const { colors } = useTheme();
   const active = c.state === 'recording' || c.state === 'locked';
 
   return (
     <>
-      {c.hint ? <Text style={[type.small, { color: colors.textMuted, textAlign: 'center', paddingTop: space.xs }]}>{c.hint}</Text> : null}
       <ComposerBar
         onSendText={onSendText}
         placeholder={placeholder}
