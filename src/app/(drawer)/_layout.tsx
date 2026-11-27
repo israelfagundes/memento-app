@@ -14,7 +14,8 @@ export default function DrawerLayout() {
         drawerActiveTintColor: colors.text,
         drawerInactiveTintColor: colors.textMuted,
         drawerActiveBackgroundColor: colors.surface,
-      }}>
+      }}
+    >
       <Drawer.Screen name="index" options={{ drawerLabel: 'Notas', title: 'Notas' }} />
       <Drawer.Screen name="chat/index" options={{ drawerLabel: 'Conversar', title: 'Conversar' }} />
       <Drawer.Screen name="settings" options={{ drawerLabel: 'Configurações', title: 'Configurações' }} />

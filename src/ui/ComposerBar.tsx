@@ -18,7 +18,7 @@ export function ComposerBar({
   /** Botão de microfone (slot); some enquanto há texto digitado. */
   mic?: ReactNode;
   placeholder?: string;
-  /** Quando presente (gravando), substitui o conteúdo da barra. */
+  /** Quando presente (gravando), substitui o campo de texto; o slot do microfone continua montado. */
   overlay?: ReactNode;
 }) {
   const { colors } = useTheme();
@@ -55,7 +55,12 @@ export function ComposerBar({
           backgroundColor: colors.surface,
         }}
       >
-        {overlay ?? (
+        {overlay ? (
+          <>
+            {overlay}
+            {mic}
+          </>
+        ) : (
           <>
             <TextInput
               value={text}

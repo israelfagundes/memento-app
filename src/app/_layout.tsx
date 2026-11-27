@@ -22,8 +22,16 @@ function ThemedStack() {
     <ThemeProvider
       value={{
         ...base,
-        colors: { ...base.colors, background: colors.bg, card: colors.bg, text: colors.text, border: colors.border, primary: colors.accent },
-      }}>
+        colors: {
+          ...base.colors,
+          background: colors.bg,
+          card: colors.bg,
+          text: colors.text,
+          border: colors.border,
+          primary: colors.accent,
+        },
+      }}
+    >
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
       <Stack screenOptions={{ headerShadowVisible: false, headerTintColor: colors.text, headerStyle: { backgroundColor: colors.bg } }}>
         <Stack.Screen name="(drawer)" options={{ headerShown: false }} />

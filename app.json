@@ -24,6 +24,12 @@
     "plugins": [
       "expo-router",
       [
+        "expo-audio",
+        {
+          "microphonePermission": "O Memento usa o microfone para gravar suas notas de voz."
+        }
+      ],
+      [
         "expo-splash-screen",
         {
           "backgroundColor": "#FFFFFF",
@@ -34,7 +40,11 @@
           }
         }
       ],
-      "./plugins/withBackupRules"
+      "./plugins/withBackupRules",
+      "./plugins/withShortcuts",
+      "expo-sqlite",
+      "expo-secure-store",
+      "expo-asset"
     ],
     "experiments": {
       "typedRoutes": true,

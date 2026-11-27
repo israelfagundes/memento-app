@@ -1,18 +1,21 @@
-import { router, useFocusEffect, useNavigation } from 'expo-router';
-import { useCallback, useLayoutEffect, useMemo, useState } from 'react';
+import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { KeyboardAvoidingView, Pressable, ScrollView, SectionList, Text, TextInput, View } from 'react-native';
 
 import { useApp } from '@/core/AppContext';
+import { storeRecording } from '@/core/audioFiles';
+import { useVoiceCapture } from '@/core/useVoiceCapture';
 import { createNote, listNotes } from '@/domain/notes';
 import { NOTE_KINDS, type Note, type NoteKind } from '@/domain/types';
 import { groupByDay } from '@/lib/groupByDay';
+import { newId } from '@/lib/id';
 import { space, type } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
-import { ComposerBar } from '@/ui/ComposerBar';
 import { EmptyState } from '@/ui/EmptyState';
 import { IconButton } from '@/ui/IconButton';
 import { NoteRow } from '@/ui/NoteRow';
 import { QueueBanner } from '@/ui/QueueBanner';
+import { VoiceComposer } from '@/ui/VoiceComposer';
 
 const KIND_LABEL: Record<NoteKind, string> = { task: 'Tarefas', reminder: 'Lembretes', idea: 'Ideias', log: 'Registros', other: 'Outras' };
 
@@ -62,6 +65,25 @@ export default function NotesScreen() {
     bumpData();
     kickQueue();
   };
+
+  const addVoiceNote = async (r: { uri: string; durationMs: number }) => {
+    const audioPath = await storeRecording(r.uri, newId());
+    const n = await createNote(db, { source: 'voice', audioPath, audioDurationMs: r.durationMs });
+    await processor.submitNote(n.id);
+    bumpData();
+    kickQueue();
+  };
+  const capture = useVoiceCapture(addVoiceNote);
+
+  // Atalho do ícone "Nova nota de voz": memento:///?record=1 inicia a gravação já travada.
+  const { record } = useLocalSearchParams<{ record?: string }>();
+  const { dispatch: captureDispatch } = capture;
+  useEffect(() => {
+    if (record === '1') {
+      captureDispatch({ type: 'startLocked' });
+      router.setParams({ record: undefined });
+    }
+  }, [record, captureDispatch]);
 
   const retry = async (id: string) => {
     await processor.retryNote(id);
@@ -158,7 +180,7 @@ export default function NotesScreen() {
           )}
         />
       )}
-      <ComposerBar onSendText={addTextNote} />
+      <VoiceComposer onSendText={addTextNote} onRecorded={addVoiceNote} capture={capture} />
     </KeyboardAvoidingView>
   );
 }
