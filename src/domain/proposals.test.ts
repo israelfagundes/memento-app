@@ -132,3 +132,25 @@ test('attachProposals e listProposals', async () => {
   await attachProposals(db, [p.id], 'm1');
   expect((await listProposals(db, 'm1')).map((x) => x.id)).toEqual([p.id]);
 });
+
+test('editar_data sem hora preserva o horário existente; hora null limpa', async () => {
+  const n = await createNote(db, { source: 'text', text: 'revisão sexta às 10h' });
+  await replaceExtraction(db, n.id, {
+    title: 'Revisão',
+    kind: 'reminder',
+    dates: [{ date: '2026-11-27', time: '10:00', label: 'sexta às 10h' }],
+    actions: [],
+    people: [],
+  });
+  const dateId = (await getNote(db, n.id))!.dates[0].id;
+  const keep = ok(await createProposal(db, { conversationId: conv, tool: 'editar_data', args: { data_id: dateId, data: '2026-11-30' } }));
+  expect(keep.summary).toBe('Mudar a data "sexta às 10h" para 30/11 às 10:00');
+  await confirmProposal({ db, processor }, keep.id);
+  expect((await getNote(db, n.id))!.dates[0]).toMatchObject({ date: '2026-11-30', time: '10:00' });
+  const clear = ok(
+    await createProposal(db, { conversationId: conv, tool: 'editar_data', args: { data_id: dateId, data: '2026-12-01', hora: null } }),
+  );
+  expect(clear.summary).toBe('Mudar a data "sexta às 10h" para 01/12 (sem horário)');
+  await confirmProposal({ db, processor }, clear.id);
+  expect((await getNote(db, n.id))!.dates[0]).toMatchObject({ date: '2026-12-01', time: null });
+});

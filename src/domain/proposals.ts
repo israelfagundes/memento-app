@@ -75,14 +75,20 @@ async function validate(
     }
     case 'editar_data': {
       const id = str(args.data_id);
-      const row = await db.get<{ label: string; date: string }>('SELECT label, date FROM note_dates WHERE id = ?', [id]);
+      const row = await db.get<{ label: string; date: string; time: string | null }>(
+        'SELECT label, date, time FROM note_dates WHERE id = ?',
+        [id],
+      );
       if (!row) return { error: 'data não encontrada (use o data_id devolvido pela busca)' };
       if (!isValidYmd(args.data)) return { error: 'data inválida (use YYYY-MM-DD)' };
-      const hora = args.hora === undefined || args.hora === null || args.hora === '' ? null : args.hora;
+      // hora ausente: mantém o horário atual; hora null: remove o horário explicitamente.
+      const cleared = args.hora === null;
+      const hora = args.hora === undefined || args.hora === '' ? row.time : cleared ? null : args.hora;
       if (hora !== null && !isValidHm(hora)) return { error: 'hora inválida (use HH:mm)' };
       const [, m, d] = (args.data as string).split('-');
+      const when = hora ? ` às ${hora}` : cleared && row.time ? ' (sem horário)' : '';
       return {
-        summary: `Mudar a data "${row.label || row.date}" para ${d}/${m}${hora ? ` às ${hora}` : ''}`,
+        summary: `Mudar a data "${row.label || row.date}" para ${d}/${m}${when}`,
         args: { data_id: id, data: args.data, hora },
       };
     }

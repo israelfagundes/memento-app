@@ -133,22 +133,22 @@ export async function setNoteFields(
 }
 
 export async function replaceExtraction(db: SqlDb, noteId: string, e: Extraction): Promise<void> {
-  await db.transaction(async () => {
-    const old = await db.all<{ text: string; done: number; done_at: string | null }>(
+  await db.transaction(async (tx) => {
+    const old = await tx.all<{ text: string; done: number; done_at: string | null }>(
       'SELECT text, done, done_at FROM note_actions WHERE note_id = ?',
       [noteId],
     );
     const doneByKey = new Map(old.filter((a) => a.done === 1).map((a) => [actionKey(a.text), a.done_at]));
-    await db.run('DELETE FROM note_dates WHERE note_id = ?', [noteId]);
-    await db.run('DELETE FROM note_actions WHERE note_id = ?', [noteId]);
-    await db.run('DELETE FROM note_people WHERE note_id = ?', [noteId]);
+    await tx.run('DELETE FROM note_dates WHERE note_id = ?', [noteId]);
+    await tx.run('DELETE FROM note_actions WHERE note_id = ?', [noteId]);
+    await tx.run('DELETE FROM note_people WHERE note_id = ?', [noteId]);
     for (const d of e.dates) {
-      await db.run('INSERT INTO note_dates(id,note_id,date,time,label) VALUES(?,?,?,?,?)', [newId(), noteId, d.date, d.time, d.label]);
+      await tx.run('INSERT INTO note_dates(id,note_id,date,time,label) VALUES(?,?,?,?,?)', [newId(), noteId, d.date, d.time, d.label]);
     }
     for (const a of e.actions) {
       const key = actionKey(a.text);
       const done = doneByKey.has(key);
-      await db.run('INSERT INTO note_actions(id,note_id,text,due_date,done,done_at) VALUES(?,?,?,?,?,?)', [
+      await tx.run('INSERT INTO note_actions(id,note_id,text,due_date,done,done_at) VALUES(?,?,?,?,?,?)', [
         newId(),
         noteId,
         a.text,
@@ -158,9 +158,9 @@ export async function replaceExtraction(db: SqlDb, noteId: string, e: Extraction
       ]);
     }
     for (const p of e.people) {
-      await db.run('INSERT INTO note_people(note_id,name) VALUES(?,?)', [noteId, p]);
+      await tx.run('INSERT INTO note_people(note_id,name) VALUES(?,?)', [noteId, p]);
     }
-    await setNoteFields(db, noteId, { title: e.title, kind: e.kind });
+    await setNoteFields(tx, noteId, { title: e.title, kind: e.kind });
   });
 }
 
@@ -192,10 +192,10 @@ export async function deleteNote(db: SqlDb, id: string): Promise<{ audioPath: st
   return { audioPath: row?.audio_path ?? null };
 }
 
-/** Remove o vínculo de áudio das notas criadas antes de `beforeYmd` (mantém o texto). Devolve os arquivos a apagar. */
+/** Remove o vínculo de áudio das notas já processadas criadas antes de `beforeYmd` (mantém o texto; nunca toca em notas ainda não transcritas). Devolve os arquivos a apagar. */
 export async function clearAudioBefore(db: SqlDb, beforeYmd: string): Promise<string[]> {
   const rows = await db.all<{ id: string; audio_path: string }>(
-    'SELECT id, audio_path FROM notes WHERE audio_path IS NOT NULL AND substr(created_at,1,10) < ?',
+    "SELECT id, audio_path FROM notes WHERE audio_path IS NOT NULL AND status = 'ready' AND substr(created_at,1,10) < ?",
     [beforeYmd],
   );
   for (const r of rows) await db.run('UPDATE notes SET audio_path = NULL WHERE id = ?', [r.id]);

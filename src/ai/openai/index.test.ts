@@ -28,7 +28,14 @@ test('modelo padrão do chat', () => {
 
 test('transcribe envia gpt-transcribe com languages=[pt] e devolve texto aparado', async () => {
   const { f, calls } = mockFetch([json({ text: '  olá mundo \n' })]);
-  const ai = createOpenAI({ apiKey: 'k', chatModel: 'gpt-6-luna', fetchImpl: f });
+  const ai = createOpenAI({
+    apiKey: 'k',
+    chatModel: 'gpt-6-luna',
+    fetchImpl: (() => {
+      throw new Error('não deve usar o fetch de streaming');
+    }) as unknown as typeof fetch,
+    uploadFetchImpl: f,
+  });
   expect(await ai.transcriber.transcribe('file:///a.m4a')).toBe('olá mundo');
   expect(calls[0].url).toBe('https://api.openai.com/v1/audio/transcriptions');
   const body = calls[0].init.body as FormData;
@@ -154,4 +161,19 @@ test('reasoning_effort só vai para modelos que suportam', async () => {
   const ai = createOpenAI({ apiKey: 'k', chatModel: 'gpt-4o-mini', fetchImpl: f });
   await collect(ai.llm.chat({ system: 'S', messages: [] }));
   expect(JSON.parse(calls[0].init.body as string).reasoning_effort).toBeUndefined();
+});
+
+test('transcribe usa o fetch global (multipart com {uri}), nunca o fetch de streaming', async () => {
+  const streaming = jest.fn();
+  const original = globalThis.fetch;
+  const globalFetch = jest.fn(async () => new Response(JSON.stringify({ text: 'oi' }), { status: 200 }));
+  globalThis.fetch = globalFetch as unknown as typeof fetch;
+  try {
+    const ai = createOpenAI({ apiKey: 'k', chatModel: 'm', fetchImpl: streaming as unknown as typeof fetch });
+    expect(await ai.transcriber.transcribe('file:///a.m4a')).toBe('oi');
+    expect(globalFetch).toHaveBeenCalledTimes(1);
+    expect(streaming).not.toHaveBeenCalled();
+  } finally {
+    globalThis.fetch = original;
+  }
 });

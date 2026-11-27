@@ -18,6 +18,8 @@ export interface ProcessorDeps {
 
 export interface RunResult {
   processed: number;
+  /** Jobs tentados nesta rodada (sucesso ou falha): a UI recarrega quando > 0. */
+  attempted: number;
   paused: null | 'no_key' | 'auth' | 'network';
 }
 
@@ -31,27 +33,29 @@ export function createProcessor(deps: ProcessorDeps) {
   const { db } = deps;
   const now = deps.now ?? (() => new Date());
   let running = false;
+  let suspended = false;
+  let idle: Promise<unknown> = Promise.resolve();
 
   async function enqueue(noteId: string, step: Step) {
-    await db.transaction(async () => {
-      await db.run('DELETE FROM jobs WHERE note_id = ?', [noteId]);
-      await db.run('INSERT INTO jobs(id,note_id,step,attempts,next_run_at) VALUES(?,?,?,0,?)', [
+    await db.transaction(async (tx) => {
+      await tx.run('DELETE FROM jobs WHERE note_id = ?', [noteId]);
+      await tx.run('INSERT INTO jobs(id,note_id,step,attempts,next_run_at) VALUES(?,?,?,0,?)', [
         newId(),
         noteId,
         step,
         now().toISOString(),
       ]);
-      await setNoteFields(db, noteId, { status: 'pending', error: null });
+      await setNoteFields(tx, noteId, { status: 'pending', error: null });
     });
   }
 
   /** Substitui o job atual pelo próximo passo; false se o job sumiu (nota editada/apagada no meio). */
-  async function advanceJob(job: JobRow, next: Step | null): Promise<boolean> {
-    return db.transaction(async () => {
-      const { changes } = await db.run('DELETE FROM jobs WHERE id = ?', [job.id]);
+  async function advanceJob(job: JobRow, next: Step | null, d: SqlDb = db): Promise<boolean> {
+    return d.transaction(async (tx) => {
+      const { changes } = await tx.run('DELETE FROM jobs WHERE id = ?', [job.id]);
       if (changes === 0) return false;
       if (next)
-        await db.run('INSERT INTO jobs(id,note_id,step,attempts,next_run_at) VALUES(?,?,?,0,?)', [
+        await tx.run('INSERT INTO jobs(id,note_id,step,attempts,next_run_at) VALUES(?,?,?,0,?)', [
           newId(),
           job.note_id,
           next,
@@ -61,7 +65,7 @@ export function createProcessor(deps: ProcessorDeps) {
     });
   }
 
-  const jobAlive = async (id: string) => !!(await db.get('SELECT 1 AS x FROM jobs WHERE id = ?', [id]));
+  const jobAlive = async (id: string, d: SqlDb = db) => !!(await d.get('SELECT 1 AS x FROM jobs WHERE id = ?', [id]));
 
   async function runStep(job: JobRow, ai: AiClients): Promise<void> {
     const note = await getNote(db, job.note_id);
@@ -75,38 +79,38 @@ export function createProcessor(deps: ProcessorDeps) {
       const text = note.audioPath ? (await ai.transcriber.transcribe(note.audioPath)).trim() : '';
       if (!(await jobAlive(job.id))) return;
       if (!text) {
-        await db.transaction(async () => {
-          await setNoteFields(db, note.id, { text: '', title: SILENT_TITLE, kind: 'other', status: 'ready', error: null });
-          await advanceJob(job, null);
+        await db.transaction(async (tx) => {
+          await setNoteFields(tx, note.id, { text: '', title: SILENT_TITLE, kind: 'other', status: 'ready', error: null });
+          await advanceJob(job, null, tx);
         });
         return;
       }
-      await db.transaction(async () => {
-        await setNoteFields(db, note.id, { text });
-        await advanceJob(job, 'extract');
+      await db.transaction(async (tx) => {
+        await setNoteFields(tx, note.id, { text });
+        await advanceJob(job, 'extract', tx);
       });
       return;
     }
 
     if (job.step === 'extract') {
       if (!note.text.trim()) {
-        await db.transaction(async () => {
-          await setNoteFields(db, note.id, {
+        await db.transaction(async (tx) => {
+          await setNoteFields(tx, note.id, {
             title: note.source === 'voice' ? SILENT_TITLE : 'Nota vazia',
             kind: 'other',
             status: 'ready',
             error: null,
           });
-          await advanceJob(job, null);
+          await advanceJob(job, null, tx);
         });
         return;
       }
       const raw = await ai.llm.structured(buildExtractionRequest(note.text, note.createdAt));
       const extraction = normalizeExtraction(raw);
-      await db.transaction(async () => {
-        if (!(await jobAlive(job.id))) return; // texto editado enquanto a IA respondia: descarta
-        await replaceExtraction(db, note.id, extraction);
-        await advanceJob(job, 'embed');
+      await db.transaction(async (tx) => {
+        if (!(await jobAlive(job.id, tx))) return; // texto editado enquanto a IA respondia: descarta
+        await replaceExtraction(tx, note.id, extraction);
+        await advanceJob(job, 'embed', tx);
       });
       return;
     }
@@ -114,11 +118,11 @@ export function createProcessor(deps: ProcessorDeps) {
     // embed
     const chunks = chunkNote(note.title ?? '', note.text);
     const vectors = await ai.embedder.embed(chunks);
-    await db.transaction(async () => {
-      if (!(await jobAlive(job.id))) return;
-      await db.run('DELETE FROM chunks WHERE note_id = ?', [note.id]);
+    await db.transaction(async (tx) => {
+      if (!(await jobAlive(job.id, tx))) return;
+      await tx.run('DELETE FROM chunks WHERE note_id = ?', [note.id]);
       for (let i = 0; i < chunks.length; i++) {
-        await db.run('INSERT INTO chunks(id,note_id,ord,text,embedding) VALUES(?,?,?,?,?)', [
+        await tx.run('INSERT INTO chunks(id,note_id,ord,text,embedding) VALUES(?,?,?,?,?)', [
           newId(),
           note.id,
           i,
@@ -126,8 +130,8 @@ export function createProcessor(deps: ProcessorDeps) {
           encodeEmbedding(vectors[i]),
         ]);
       }
-      await setNoteFields(db, note.id, { status: 'ready', error: null });
-      await advanceJob(job, null);
+      await setNoteFields(tx, note.id, { status: 'ready', error: null });
+      await advanceJob(job, null, tx);
     });
   }
 
@@ -135,9 +139,9 @@ export function createProcessor(deps: ProcessorDeps) {
     const message = err instanceof Error ? err.message : String(err);
     const attempts = job.attempts + 1;
     if (attempts >= MAX_ATTEMPTS) {
-      await db.transaction(async () => {
-        await db.run('DELETE FROM jobs WHERE id = ?', [job.id]);
-        await setNoteFields(db, job.note_id, { status: 'failed', error: message });
+      await db.transaction(async (tx) => {
+        await tx.run('DELETE FROM jobs WHERE id = ?', [job.id]);
+        await setNoteFields(tx, job.note_id, { status: 'failed', error: message });
       });
       return;
     }
@@ -168,33 +172,48 @@ export function createProcessor(deps: ProcessorDeps) {
       return r?.n ?? 0;
     },
 
+    /** Para a fila (ex.: durante o import de backup): espera a rodada atual e bloqueia novas até resume(). */
+    async suspend(): Promise<void> {
+      suspended = true;
+      await idle;
+    },
+
+    resume(): void {
+      suspended = false;
+    },
+
     async runOnce(): Promise<RunResult> {
-      if (running) return { processed: 0, paused: null };
+      if (running || suspended) return { processed: 0, attempted: 0, paused: null };
       running = true;
+      let done!: () => void;
+      idle = new Promise<void>((r) => (done = r));
       let processed = 0;
+      let attempted = 0;
       try {
         for (;;) {
           const job = await db.get<JobRow>(
             'SELECT id, note_id, step, attempts FROM jobs WHERE next_run_at <= ? ORDER BY next_run_at, rowid LIMIT 1',
             [now().toISOString()],
           );
-          if (!job) return { processed, paused: null };
+          if (!job) return { processed, attempted, paused: null };
           const ai = deps.ai();
-          if (!ai) return { processed, paused: 'no_key' };
+          if (!ai) return { processed, attempted, paused: 'no_key' };
+          attempted++;
           try {
             await runStep(job, ai);
             processed++;
           } catch (err) {
-            if (err instanceof AiError && err.kind === 'auth') {
+            // Sem chave válida ou sem rede: pausa sem consumir tentativa (a nota espera, nunca vira failed por isso).
+            if (err instanceof AiError && (err.kind === 'auth' || err.kind === 'network')) {
               await setNoteFields(db, job.note_id, { status: 'pending' });
-              return { processed, paused: 'auth' };
+              return { processed, attempted, paused: err.kind };
             }
             await recordFailure(job, err);
-            if (err instanceof AiError && err.kind === 'network') return { processed, paused: 'network' };
           }
         }
       } finally {
         running = false;
+        done();
       }
     },
   };

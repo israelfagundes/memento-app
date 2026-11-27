@@ -101,9 +101,9 @@ export async function migrate(db: SqlDb): Promise<void> {
   const row = await db.get<{ user_version: number }>('PRAGMA user_version');
   const current = row?.user_version ?? 0;
   for (let v = current; v < MIGRATIONS.length; v++) {
-    await db.transaction(async () => {
-      await db.exec(MIGRATIONS[v]);
-      await db.exec(`PRAGMA user_version = ${v + 1}`);
+    await db.transaction(async (tx) => {
+      await tx.exec(MIGRATIONS[v]);
+      await tx.exec(`PRAGMA user_version = ${v + 1}`);
     });
   }
 }

@@ -40,7 +40,7 @@ test('caminho feliz de voz: transcreve, extrai, embeda e fica ready', async () =
   const p = createProcessor({ db, ai: () => ai, now });
   const n = await createNote(db, { source: 'voice', audioPath: 'file:///a.m4a' });
   await p.submitNote(n.id);
-  expect(await p.runOnce()).toEqual({ processed: 3, paused: null });
+  expect(await p.runOnce()).toEqual({ processed: 3, attempted: 3, paused: null });
   const d = (await getNote(db, n.id))!;
   expect(d.status).toBe('ready');
   expect(d.text).toBe('sexta preciso levar o carro na revisão');
@@ -76,13 +76,13 @@ test('sem chave: pausa no_key e mantém os jobs', async () => {
   const p = createProcessor({ db, ai: () => null, now });
   const n = await createNote(db, { source: 'text', text: 'x' });
   await p.submitNote(n.id);
-  expect(await p.runOnce()).toEqual({ processed: 0, paused: 'no_key' });
+  expect(await p.runOnce()).toEqual({ processed: 0, attempted: 0, paused: 'no_key' });
   expect(await jobs()).toEqual([expect.objectContaining({ step: 'extract', attempts: 0 })]);
 });
 
 test('sem jobs e sem chave: não pausa', async () => {
   const p = createProcessor({ db, ai: () => null, now });
-  expect(await p.runOnce()).toEqual({ processed: 0, paused: null });
+  expect(await p.runOnce()).toEqual({ processed: 0, attempted: 0, paused: null });
 });
 
 test('401: pausa auth sem consumir tentativa', async () => {
@@ -95,7 +95,7 @@ test('401: pausa auth sem consumir tentativa', async () => {
   const p = createProcessor({ db, ai: () => ai, now });
   const n = await createNote(db, { source: 'text', text: 'x' });
   await p.submitNote(n.id);
-  expect(await p.runOnce()).toEqual({ processed: 0, paused: 'auth' });
+  expect(await p.runOnce()).toEqual({ processed: 0, attempted: 1, paused: 'auth' });
   expect((await jobs())[0].attempts).toBe(0);
   expect((await getNote(db, n.id))!.status).toBe('pending');
 });
@@ -134,7 +134,7 @@ test('backoff exponencial e failed na quinta falha', async () => {
   expect(await jobs()).toEqual([]);
 });
 
-test('erro de rede pausa network e consome tentativa com backoff', async () => {
+test('erro de rede pausa network sem consumir tentativa (nota offline nunca vira failed)', async () => {
   const llm = fakeLLM({
     structured: () => {
       throw new AiError('network', 'offline');
@@ -144,8 +144,25 @@ test('erro de rede pausa network e consome tentativa com backoff', async () => {
   const p = createProcessor({ db, ai: () => ai, now });
   const n = await createNote(db, { source: 'text', text: 'x' });
   await p.submitNote(n.id);
-  expect(await p.runOnce()).toEqual({ processed: 0, paused: 'network' });
-  expect((await jobs())[0].attempts).toBe(1);
+  for (let i = 0; i < 10; i++) {
+    expect(await p.runOnce()).toMatchObject({ processed: 0, paused: 'network' });
+    advance(60_000);
+  }
+  expect((await jobs())[0].attempts).toBe(0);
+  expect((await getNote(db, n.id))!.status).toBe('pending');
+});
+
+test('runOnce informa quantos jobs tentou, inclusive os que falharam', async () => {
+  const llm = fakeLLM({
+    structured: () => {
+      throw new AiError('server', '500');
+    },
+  });
+  const ai = clients({ llm });
+  const p = createProcessor({ db, ai: () => ai, now });
+  const n = await createNote(db, { source: 'text', text: 'x' });
+  await p.submitNote(n.id);
+  expect(await p.runOnce()).toEqual({ processed: 0, attempted: 1, paused: null });
 });
 
 test('áudio sem fala: ready com título padrão, sem LLM nem embedder', async () => {
@@ -245,4 +262,34 @@ test('pendingCount conta notas com jobs', async () => {
   const n = await createNote(db, { source: 'text', text: 'x' });
   await p.submitNote(n.id);
   expect(await p.pendingCount()).toBe(1);
+});
+
+test('suspend espera a rodada atual terminar e impede novas até resume', async () => {
+  let release!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  const llm = fakeLLM({
+    structured: async () => {
+      await gate;
+      return extraction;
+    },
+  });
+  const ai = clients({ llm });
+  const p = createProcessor({ db, ai: () => ai, now });
+  const n = await createNote(db, { source: 'text', text: 'x' });
+  await p.submitNote(n.id);
+  const running = p.runOnce();
+  await new Promise((r) => setTimeout(r, 0));
+  let suspended = false;
+  const s = p.suspend().then(() => (suspended = true));
+  await new Promise((r) => setTimeout(r, 0));
+  expect(suspended).toBe(false);
+  release();
+  await running;
+  await s;
+  expect(suspended).toBe(true);
+  const n2 = await createNote(db, { source: 'text', text: 'y' });
+  await p.submitNote(n2.id);
+  expect(await p.runOnce()).toEqual({ processed: 0, attempted: 0, paused: null });
+  p.resume();
+  expect((await p.runOnce()).processed).toBeGreaterThan(0);
 });

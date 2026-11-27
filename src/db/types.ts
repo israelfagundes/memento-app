@@ -6,5 +6,6 @@ export interface SqlDb {
   all<T>(sql: string, params?: SqlParam[]): Promise<T[]>;
   get<T>(sql: string, params?: SqlParam[]): Promise<T | null>;
   exec(sql: string): Promise<void>;
-  transaction<T>(fn: () => Promise<T>): Promise<T>;
+  /** `fn` recebe o `tx`: use-o para tudo dentro da transação. */
+  transaction<T>(fn: (tx: SqlDb) => Promise<T>): Promise<T>;
 }

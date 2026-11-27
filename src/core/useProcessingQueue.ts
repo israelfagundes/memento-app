@@ -23,7 +23,7 @@ export function useProcessingQueue(processor: Processor | null, onProcessed: () 
         const r = await processor.runOnce();
         const pendingCount = await processor.pendingCount();
         setStatus({ paused: r.paused, pendingCount });
-        if (r.processed > 0) onProcessedRef.current();
+        if (r.attempted > 0) onProcessedRef.current();
       } catch (e) {
         console.warn('[fila] erro inesperado', e);
       }

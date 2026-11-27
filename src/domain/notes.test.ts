@@ -149,6 +149,7 @@ test('deleteNote devolve audioPath e remove filhos', async () => {
 
 test('clearAudioBefore zera audio_path de notas antigas e devolve os caminhos', async () => {
   const old = await createNote(db, { source: 'voice', audioPath: 'file:///old.m4a', text: 'velha', now: new Date('2026-08-01T12:00:00Z') });
+  await setNoteFields(db, old.id, { status: 'ready' });
   const recent = await createNote(db, {
     source: 'voice',
     audioPath: 'file:///new.m4a',
@@ -158,4 +159,12 @@ test('clearAudioBefore zera audio_path de notas antigas e devolve os caminhos', 
   expect(await clearAudioBefore(db, '2026-10-01')).toEqual(['file:///old.m4a']);
   expect((await getNote(db, old.id))!).toMatchObject({ audioPath: null, text: 'velha' });
   expect((await getNote(db, recent.id))!.audioPath).toBe('file:///new.m4a');
+});
+
+test('clearAudioBefore não mexe em notas ainda não transcritas (pending/failed)', async () => {
+  const pending = await createNote(db, { source: 'voice', audioPath: 'file:///p.m4a', now: new Date('2026-08-01T12:00:00Z') });
+  const ready = await createNote(db, { source: 'voice', audioPath: 'file:///r.m4a', text: 'ok', now: new Date('2026-08-01T12:00:00Z') });
+  await setNoteFields(db, ready.id, { status: 'ready' });
+  expect(await clearAudioBefore(db, '2026-10-01')).toEqual(['file:///r.m4a']);
+  expect((await getNote(db, pending.id))!.audioPath).toBe('file:///p.m4a');
 });

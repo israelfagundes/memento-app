@@ -2,6 +2,7 @@
 import Database from 'better-sqlite3';
 
 import { migrate } from './migrations';
+import { serializedDb } from './serialized';
 import type { SqlDb, SqlParam } from './types';
 
 function toNode(params: SqlParam[] = []) {
@@ -18,43 +19,29 @@ function fromNode<T>(row: unknown): T {
 }
 
 export function wrapBetterSqlite(raw: Database.Database): SqlDb {
-  let depth = 0;
-  const db: SqlDb = {
+  return serializedDb({
     async run(sql, params) {
-      const r = raw.prepare(sql).run(...toNode(params));
-      return { changes: r.changes };
+      return { changes: raw.prepare(sql).run(...toNode(params)).changes };
     },
-    async all<T>(sql: string, params?: SqlParam[]) {
+    async all<T>(sql: string, params: SqlParam[]) {
       return raw
         .prepare(sql)
         .all(...toNode(params))
         .map((r) => fromNode<T>(r));
     },
-    async get<T>(sql: string, params?: SqlParam[]) {
+    async get<T>(sql: string, params: SqlParam[]) {
       const stmt = raw.prepare(sql);
-      const r = stmt.reader ? stmt.get(...toNode(params)) : (stmt.run(...toNode(params)), undefined);
+      if (!stmt.reader) {
+        stmt.run(...toNode(params));
+        return null;
+      }
+      const r = stmt.get(...toNode(params));
       return r === undefined ? null : fromNode<T>(r);
     },
     async exec(sql) {
       raw.exec(sql);
     },
-    async transaction(fn) {
-      if (depth > 0) return fn();
-      depth++;
-      raw.exec('BEGIN');
-      try {
-        const out = await fn();
-        raw.exec('COMMIT');
-        return out;
-      } catch (e) {
-        raw.exec('ROLLBACK');
-        throw e;
-      } finally {
-        depth--;
-      }
-    },
-  };
-  return db;
+  });
 }
 
 export async function createTestDb(): Promise<SqlDb> {

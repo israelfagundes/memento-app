@@ -32,7 +32,14 @@ function defaultFetch(): typeof fetch {
   return require('expo/fetch').fetch as typeof fetch;
 }
 
-export function createOpenAI(cfg: { apiKey: string; chatModel: string; fetchImpl?: typeof fetch }): AiClients {
+export function createOpenAI(cfg: {
+  apiKey: string;
+  chatModel: string;
+  /** fetch para JSON e streaming (padrão: expo/fetch). */
+  fetchImpl?: typeof fetch;
+  /** fetch para upload multipart com partes {uri} (padrão: fetch global do RN; o expo/fetch não aceita {uri}). */
+  uploadFetchImpl?: typeof fetch;
+}): AiClients {
   const f = cfg.fetchImpl ?? defaultFetch();
   const post = (path: string, body: unknown) =>
     openaiFetch(f, cfg.apiKey, path, {
@@ -48,7 +55,8 @@ export function createOpenAI(cfg: { apiKey: string; chatModel: string; fetchImpl
         form.append('file', { uri: audioUri, name: 'audio.m4a', type: 'audio/mp4' } as unknown as Blob);
         form.append('model', TRANSCRIBE_MODEL);
         form.append('languages[]', 'pt');
-        const res = await openaiFetch(f, cfg.apiKey, '/v1/audio/transcriptions', { method: 'POST', body: form });
+        const upload = cfg.uploadFetchImpl ?? globalThis.fetch;
+        const res = await openaiFetch(upload, cfg.apiKey, '/v1/audio/transcriptions', { method: 'POST', body: form });
         const json = (await res.json()) as { text?: unknown };
         if (typeof json.text !== 'string') throw new AiError('bad_response', 'transcrição sem texto');
         return json.text.trim();

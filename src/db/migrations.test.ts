@@ -25,8 +25,8 @@ test('apagar nota apaga filhos (cascade)', async () => {
 test('transaction faz rollback quando a função lança', async () => {
   const db = await createTestDb();
   await expect(
-    db.transaction(async () => {
-      await db.run("INSERT INTO conversations(id,created_at) VALUES('c1','x')");
+    db.transaction(async (tx) => {
+      await tx.run("INSERT INTO conversations(id,created_at) VALUES('c1','x')");
       throw new Error('boom');
     }),
   ).rejects.toThrow('boom');

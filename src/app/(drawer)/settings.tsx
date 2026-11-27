@@ -174,7 +174,7 @@ export default function SettingsScreen() {
                     label: 'Escolher arquivo e substituir',
                     destructive: true,
                     onPress: withBusy('import', async () => {
-                      if (await importBackup()) {
+                      if (await importBackup(processor)) {
                         bumpData();
                         kickQueue();
                         setMsg('Backup importado.');
