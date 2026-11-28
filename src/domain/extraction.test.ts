@@ -43,3 +43,9 @@ test('mapeia due_date válido para dueDate', () => {
 test('raw não-objeto vira extração vazia com título padrão', () => {
   expect(normalizeExtraction(null)).toEqual({ title: 'Nota', kind: 'other', dates: [], actions: [], people: [] });
 });
+
+test('prompt de extração traz o calendário a partir do dia da nota', () => {
+  const r = buildExtractionRequest('amanhã tem churrasco', '2026-11-27T20:40:00-03:00');
+  expect(r.system).toContain('2026-11-28 = sábado (amanhã)');
+  expect(r.system).toContain('2026-12-04 = sexta');
+});

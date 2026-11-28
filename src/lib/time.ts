@@ -74,3 +74,11 @@ export function formatDuration(ms: number): string {
   const s = Math.floor(ms / 1000);
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
+
+/** Calendário pronto para prompts: uma linha por dia, "YYYY-MM-DD = dia da semana", a partir de `fromYmd`. */
+export function calendarPt(fromYmd: string, days: number): string {
+  return Array.from({ length: days }, (_, i) => {
+    const d = addDays(fromYmd, i);
+    return `${d} = ${weekdayPt(d)}${i === 0 ? ' (hoje)' : i === 1 ? ' (amanhã)' : ''}`;
+  }).join('\n');
+}

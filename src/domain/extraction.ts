@@ -1,5 +1,5 @@
 import type { ChatMsg } from '@/ai/ports';
-import { isValidHm, isValidYmd, weekdayPt } from '@/lib/time';
+import { calendarPt, isValidHm, isValidYmd, weekdayPt } from '@/lib/time';
 
 import { NOTE_KINDS, type Extraction, type NoteKind } from './types';
 
@@ -48,6 +48,9 @@ export function buildExtractionRequest(
   const offset = createdAtIso.slice(19) || 'local';
   const system = `Você organiza notas pessoais em português (pt-BR).
 A nota foi criada em ${weekdayPt(ymd)}, ${ymd} ${hm} (${offset}).
+
+Calendário a partir do dia da nota (use estas datas; não faça contas de cabeça):
+${calendarPt(ymd, 21)}
 
 Extraia da nota:
 - title: título curto e descritivo (até 60 caracteres), sem aspas.

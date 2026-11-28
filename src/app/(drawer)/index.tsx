@@ -1,7 +1,7 @@
 import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, SectionList, Text, TextInput, View } from 'react-native';
-import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
+import { KeyboardScreen } from '@/ui/KeyboardScreen';
 import { toast } from 'sonner-native';
 
 import { useApp } from '@/core/AppContext';
@@ -116,7 +116,7 @@ export default function NotesScreen() {
   const filtering = !!search.trim() || !!kind;
 
   return (
-    <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: colors.bg }}>
+    <KeyboardScreen style={{ backgroundColor: colors.bg }}>
       {searchOpen ? (
         <View style={{ gap: space.sm, paddingBottom: space.sm }}>
           <TextInput
@@ -207,6 +207,6 @@ export default function NotesScreen() {
         )}
       />
       <VoiceComposer onSendText={addTextNote} onRecorded={addVoiceNote} capture={capture} />
-    </KeyboardAvoidingView>
+    </KeyboardScreen>
   );
 }

@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, Text, View } from 'react-native';
-import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
+import { KeyboardScreen } from './KeyboardScreen';
 
 import { AiError } from '@/ai/ports';
 import { useApp } from '@/core/AppContext';
@@ -103,7 +103,10 @@ export function ChatScreen({ conversationId: initialId }: { conversationId: stri
     const push = () => setItems((prev) => [...prev.filter((i) => i.kind !== 'stream'), { ...stream, proposals: [...stream.proposals] }]);
     push();
     try {
-      for await (const ev of sendMessage({ db, llm: ai.llm, embedder: ai.embedder, processor }, { conversationId: convId, text })) {
+      for await (const ev of sendMessage(
+        { db, llm: ai.llm, embedder: ai.embedder, processor, log: console.log },
+        { conversationId: convId, text },
+      )) {
         if (ev.type === 'conversation') {
           convId = ev.conversationId;
           setConversationId(convId);
@@ -187,7 +190,7 @@ export function ChatScreen({ conversationId: initialId }: { conversationId: stri
   };
 
   return (
-    <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: colors.bg }}>
+    <KeyboardScreen style={{ backgroundColor: colors.bg }}>
       {items.length === 0 ? (
         <View style={{ flex: 1 }}>
           <EmptyState title="Converse com suas notas" body="Pergunte, peça um resumo ou diga o que já fez." />
@@ -247,6 +250,6 @@ export function ChatScreen({ conversationId: initialId }: { conversationId: stri
         </View>
       ) : null}
       <VoiceComposer placeholder="Pergunte ou peça algo" onSendText={busy ? () => {} : send} onRecorded={() => {}} capture={capture} />
-    </KeyboardAvoidingView>
+    </KeyboardScreen>
   );
 }

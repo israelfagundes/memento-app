@@ -1,4 +1,4 @@
-import { addDays, formatDateChip, formatDuration, formatNoteStamp, localDate, nowIso, weekdayPt } from './time';
+import { addDays, calendarPt, formatDateChip, formatDuration, formatNoteStamp, localDate, nowIso, weekdayPt } from './time';
 
 test('localDate respeita o offset, não o UTC', () => {
   expect(localDate('2026-11-24T23:50:00-03:00')).toBe('2026-11-24');
@@ -32,4 +32,10 @@ test('formatDuration', () => {
   expect(formatDuration(0)).toBe('0:00');
   expect(formatDuration(65_400)).toBe('1:05');
   expect(formatDuration(300_000)).toBe('5:00');
+});
+
+test('calendarPt lista os próximos dias com dia da semana, marcando hoje e amanhã', () => {
+  expect(calendarPt('2026-11-27', 4)).toBe(
+    ['2026-11-27 = sexta (hoje)', '2026-11-28 = sábado (amanhã)', '2026-11-29 = domingo', '2026-11-30 = segunda'].join('\n'),
+  );
 });

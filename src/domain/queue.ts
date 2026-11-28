@@ -15,6 +15,8 @@ export interface ProcessorDeps {
   ai: () => AiClients | null;
   now?: () => Date;
   /** Chamado a cada falha de job (diagnóstico). */
+  /** Diagnóstico: resultado da extração de cada nota. */
+  onExtracted?: (info: { createdAt: string; text: string; extraction: unknown }) => void;
   onError?: (info: { step: Step; noteId: string; error: unknown }) => void;
 }
 
@@ -112,6 +114,7 @@ export function createProcessor(deps: ProcessorDeps) {
       }
       const raw = await ai.llm.structured(buildExtractionRequest(note.text, note.createdAt));
       const extraction = normalizeExtraction(raw);
+      deps.onExtracted?.({ createdAt: note.createdAt, text: note.text, extraction });
       await db.transaction(async (tx) => {
         if (!(await jobAlive(job.id, tx))) return; // texto editado enquanto a IA respondia: descarta
         await replaceExtraction(tx, note.id, extraction);

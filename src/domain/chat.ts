@@ -2,7 +2,7 @@
 import { AiError, type Embedder, type LLM, type LlmMessage, type ToolCall } from '@/ai/ports';
 import type { SqlDb } from '@/db/types';
 import { newId } from '@/lib/id';
-import { nowIso, weekdayPt } from '@/lib/time';
+import { addDays, calendarPt, nowIso, weekdayPt } from '@/lib/time';
 
 import { parseArgs, runReadTool, TOOL_DEFS, WRITE_TOOLS } from './chatTools';
 import { attachProposals, createProposal, listProposals, type Proposal, type ProposalTool } from './proposals';
@@ -17,6 +17,10 @@ export function CHAT_SYSTEM_PROMPT(nowIsoStr: string): string {
   const [y, m, d] = ymd.split('-');
   return `Você é o Memento, o assistente das notas pessoais do usuário (escritas ou gravadas por voz). Responda em português do Brasil.
 Agora é ${weekdayPt(ymd)}, ${d}/${m}/${y}, ${nowIsoStr.slice(11, 16)} (fuso ${nowIsoStr.slice(19)}).
+
+Calendário (use estas datas; não faça contas de cabeça):
+${addDays(ymd, -1)} = ${weekdayPt(addDays(ymd, -1))} (ontem)
+${calendarPt(ymd, 14)}
 
 Regras:
 - Você trabalha SÓ com as notas do usuário: responder, resumir, comparar, redigir textos a partir delas e propor alterações.
@@ -134,6 +138,8 @@ export interface ChatDeps {
   embedder: Embedder;
   processor: Pick<Processor, 'submitNote' | 'resubmitAfterEdit'>;
   now?: () => Date;
+  /** Diagnóstico: recebe o que o agente está fazendo. */
+  log?: (...args: unknown[]) => void;
 }
 
 export async function* sendMessage(d: ChatDeps, a: { conversationId: string | null; text: string }): AsyncIterable<ChatEvent> {
@@ -153,6 +159,7 @@ export async function* sendMessage(d: ChatDeps, a: { conversationId: string | nu
   messages.push({ role: 'user', content: userText });
 
   const system = CHAT_SYSTEM_PROMPT(nowIso(now()));
+  d.log?.('[chat] agora:', nowIso(now()), '| pergunta:', userText);
   const validIds = new Set<string>();
   const proposalIds: string[] = [];
   let fullText = '';
@@ -217,6 +224,7 @@ export async function* sendMessage(d: ChatDeps, a: { conversationId: string | nu
           }
         } else {
           const r = await runReadTool({ db, embedder: d.embedder, now: now() }, call);
+          d.log?.('[chat] ferramenta:', call.name, call.arguments, '→', r.noteIds.length, 'nota(s)');
           r.noteIds.forEach((id) => validIds.add(id));
           content = r.content;
         }

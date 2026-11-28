@@ -230,3 +230,10 @@ test('dois timeouts seguidos antes do texto: desiste e relança', async () => {
   });
   expect(calls).toBe(2);
 });
+
+test('system prompt traz o calendário pronto (o modelo não precisa fazer conta de datas)', () => {
+  const s = CHAT_SYSTEM_PROMPT('2026-11-27T20:40:00-03:00');
+  expect(s).toContain('2026-11-27 = sexta (hoje)');
+  expect(s).toContain('2026-11-28 = sábado (amanhã)');
+  expect(s).toContain('2026-11-26 = quinta (ontem)');
+});
