@@ -14,6 +14,8 @@ export interface ProcessorDeps {
   db: SqlDb;
   ai: () => AiClients | null;
   now?: () => Date;
+  /** Chamado a cada falha de job (diagnóstico). */
+  onError?: (info: { step: Step; noteId: string; error: unknown }) => void;
 }
 
 export interface RunResult {
@@ -212,6 +214,7 @@ export function createProcessor(deps: ProcessorDeps) {
             await runStep(job, ai);
             processed++;
           } catch (err) {
+            deps.onError?.({ step: job.step, noteId: job.note_id, error: err });
             // Sem chave válida ou sem rede: pausa sem consumir tentativa (a nota espera, nunca vira failed por isso).
             if (err instanceof AiError && (err.kind === 'auth' || err.kind === 'network')) {
               await setNoteFields(db, job.note_id, { status: 'pending' });

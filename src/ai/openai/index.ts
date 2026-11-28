@@ -31,6 +31,20 @@ function toApiMessages(system: string, messages: LlmMessage[]) {
   ];
 }
 
+function defaultReadFile(uri: string): Promise<Uint8Array> {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { File } = require('expo-file-system') as typeof import('expo-file-system');
+  return new File(uri).bytes();
+}
+
+/**
+ * Parte de arquivo do multipart. No Expo SDK 58 o fetch (inclusive o global) só aceita string, Blob
+ * ou objeto com bytes(); o formato {uri} do React Native falha com "Unsupported FormDataPart".
+ */
+export function audioPart(uri: string, readFile: (uri: string) => Promise<Uint8Array>) {
+  return { name: 'audio.m4a', type: 'audio/mp4', bytes: () => readFile(uri) };
+}
+
 function defaultFetch(): typeof fetch {
   // expo/fetch suporta streaming (response.body) no React Native; carregado sob demanda para não pesar nos testes.
   // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -42,8 +56,8 @@ export function createOpenAI(cfg: {
   chatModel: string;
   /** fetch para JSON e streaming (padrão: expo/fetch). */
   fetchImpl?: typeof fetch;
-  /** fetch para upload multipart com partes {uri} (padrão: fetch global do RN; o expo/fetch não aceita {uri}). */
-  uploadFetchImpl?: typeof fetch;
+  /** Lê os bytes de um arquivo local (padrão: expo-file-system). */
+  readFile?: (uri: string) => Promise<Uint8Array>;
 }): AiClients {
   const f = cfg.fetchImpl ?? defaultFetch();
   const post = (path: string, body: unknown) =>
@@ -57,12 +71,11 @@ export function createOpenAI(cfg: {
     transcriber: {
       async transcribe(audioUri, opts) {
         const form = new FormData();
-        form.append('file', { uri: audioUri, name: 'audio.m4a', type: 'audio/mp4' } as unknown as Blob);
+        form.append('file', audioPart(audioUri, cfg.readFile ?? defaultReadFile) as unknown as Blob);
         form.append('model', TRANSCRIBE_MODEL);
         form.append('languages[]', 'pt');
-        const upload = cfg.uploadFetchImpl ?? globalThis.fetch;
         const res = await openaiFetch(
-          upload,
+          f,
           cfg.apiKey,
           '/v1/audio/transcriptions',
           { method: 'POST', body: form },

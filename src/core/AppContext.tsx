@@ -56,7 +56,20 @@ export function AppProvider({ children, onReady }: { children: ReactNode; onRead
   useEffect(() => {
     (async () => {
       const [opened] = await Promise.all([openExpoDb(), refreshAi(), settings.getThemePref().then(setThemePrefState)]);
-      setCore({ db: opened, processor: createProcessor({ db: opened, ai: () => aiRef.current }) });
+      setCore({
+        db: opened,
+        processor: createProcessor({
+          db: opened,
+          ai: () => aiRef.current,
+          onError: ({ step, error }) =>
+            console.warn(
+              `[fila] ${step} falhou:`,
+              (error as { kind?: string })?.kind ?? 'erro',
+              '-',
+              error instanceof Error ? error.message : String(error),
+            ),
+        }),
+      });
       onReady?.();
     })();
   }, [refreshAi, onReady]);

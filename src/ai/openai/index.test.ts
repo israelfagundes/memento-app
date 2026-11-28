@@ -1,5 +1,5 @@
 import type { LlmChunk } from '../ports';
-import { createOpenAI, DEFAULT_CHAT_MODEL } from './index';
+import { audioPart, createOpenAI, DEFAULT_CHAT_MODEL } from './index';
 
 type Call = { url: string; init: RequestInit };
 
@@ -31,10 +31,8 @@ test('transcribe envia gpt-transcribe com languages=[pt] e devolve texto aparado
   const ai = createOpenAI({
     apiKey: 'k',
     chatModel: 'gpt-6-luna',
-    fetchImpl: (() => {
-      throw new Error('não deve usar o fetch de streaming');
-    }) as unknown as typeof fetch,
-    uploadFetchImpl: f,
+    fetchImpl: f,
+    readFile: async () => new Uint8Array([1]),
   });
   expect(await ai.transcriber.transcribe('file:///a.m4a')).toBe('olá mundo');
   expect(calls[0].url).toBe('https://api.openai.com/v1/audio/transcriptions');
@@ -163,19 +161,12 @@ test('reasoning_effort só vai para modelos que suportam', async () => {
   expect(JSON.parse(calls[0].init.body as string).reasoning_effort).toBeUndefined();
 });
 
-test('transcribe usa o fetch global (multipart com {uri}), nunca o fetch de streaming', async () => {
-  const streaming = jest.fn();
-  const original = globalThis.fetch;
-  const globalFetch = jest.fn(async () => new Response(JSON.stringify({ text: 'oi' }), { status: 200 }));
-  globalThis.fetch = globalFetch as unknown as typeof fetch;
-  try {
-    const ai = createOpenAI({ apiKey: 'k', chatModel: 'm', fetchImpl: streaming as unknown as typeof fetch });
-    expect(await ai.transcriber.transcribe('file:///a.m4a')).toBe('oi');
-    expect(globalFetch).toHaveBeenCalledTimes(1);
-    expect(streaming).not.toHaveBeenCalled();
-  } finally {
-    globalThis.fetch = original;
-  }
+test('parte de áudio do multipart tem bytes(), nome .m4a e tipo (formato que o fetch do Expo aceita; {uri} não é aceito)', async () => {
+  const part = audioPart('file:///x/abc.m4a', async (uri) => new TextEncoder().encode(`bytes de ${uri}`));
+  expect(part.name).toBe('audio.m4a');
+  expect(part.type).toBe('audio/mp4');
+  expect('uri' in part).toBe(false);
+  expect(new TextDecoder().decode(await part.bytes())).toBe('bytes de file:///x/abc.m4a');
 });
 
 describe('timeout da transcrição proporcional ao áudio', () => {
@@ -186,7 +177,7 @@ describe('timeout da transcrição proporcional ao áudio', () => {
     new Promise((_r, reject) => init.signal?.addEventListener('abort', () => reject(new Error('aborted'))))) as unknown as typeof fetch;
 
   test('áudio de 5 min tem 60 s + 30 s/min = 210 s', async () => {
-    const ai = createOpenAI({ apiKey: 'k', chatModel: 'm', fetchImpl: hanging, uploadFetchImpl: hanging });
+    const ai = createOpenAI({ apiKey: 'k', chatModel: 'm', fetchImpl: hanging, readFile: async () => new Uint8Array([1]) });
     let settled = false;
     const p = ai.transcriber.transcribe('file:///a.m4a', { durationMs: 300_000 }).catch((e) => ((settled = true), e));
     await jest.advanceTimersByTimeAsync(200_000);
@@ -196,7 +187,7 @@ describe('timeout da transcrição proporcional ao áudio', () => {
   });
 
   test('sem duração conhecida usa 120 s', async () => {
-    const ai = createOpenAI({ apiKey: 'k', chatModel: 'm', fetchImpl: hanging, uploadFetchImpl: hanging });
+    const ai = createOpenAI({ apiKey: 'k', chatModel: 'm', fetchImpl: hanging, readFile: async () => new Uint8Array([1]) });
     const p = ai.transcriber.transcribe('file:///a.m4a').catch((e) => e);
     await jest.advanceTimersByTimeAsync(120_001);
     expect((await p).kind).toBe('timeout');

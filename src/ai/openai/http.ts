@@ -3,6 +3,7 @@ import { AiError } from '../ports';
 export const OPENAI_BASE = 'https://api.openai.com';
 
 export const DEFAULT_TIMEOUT_MS = 60_000;
+const NETWORK_ERROR_RE = /network|internet|connect|resolve host|unreachable|socket|timeout|timed out|abort|ssl|handshake|dns/i;
 
 /**
  * fetch para a OpenAI com Authorization, timeout e mapeamento de erros em AiError.
@@ -36,7 +37,9 @@ export async function openaiFetch(
     ]);
   } catch (e) {
     if (e instanceof AiError) throw e;
-    throw new AiError('network', e instanceof Error ? e.message : String(e));
+    // Só erro com cara de rede vira "sem conexão"; o resto (ex.: corpo inválido) é falha de verdade e conta tentativa.
+    const message = e instanceof Error ? e.message : String(e);
+    throw new AiError(NETWORK_ERROR_RE.test(message) ? 'network' : 'bad_response', message);
   } finally {
     clearTimeout(timer);
   }

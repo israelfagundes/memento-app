@@ -80,3 +80,25 @@ describe('timeouts', () => {
     expect(err.kind).toBe('timeout');
   });
 });
+
+test('exceção do fetch que não é de rede (ex.: corpo inválido) não vira "sem conexão"', async () => {
+  const f = (async () => {
+    throw new Error('Unsupported FormDataPart implementation');
+  }) as unknown as typeof fetch;
+  const err = await openaiFetch(f, 'k', '/v1/x', {}).catch((e) => e);
+  expect(err.kind).toBe('bad_response');
+  expect(err.message).toContain('Unsupported FormDataPart');
+});
+
+test.each([
+  'Network request failed',
+  'Unable to resolve host "api.openai.com"',
+  'Failed to connect to api.openai.com',
+  'Software caused connection abort',
+  'timeout',
+])('exceção de rede "%s" vira network', async (msg) => {
+  const f = (async () => {
+    throw new Error(msg);
+  }) as unknown as typeof fetch;
+  expect((await openaiFetch(f, 'k', '/v1/x', {}).catch((e) => e)).kind).toBe('network');
+});

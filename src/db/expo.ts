@@ -22,6 +22,9 @@ let rawHandle: SQLite.SQLiteDatabase | null = null;
 let current: SqlDb | null = null;
 
 export async function openExpoDb(name: string = DB_NAME): Promise<SqlDb> {
+  // Reaproveita a conexão (e a fila de operações) já aberta: um segundo wrapper sobre a mesma
+  // conexão nativa teria outra fila e as transações se cruzariam (acontece no recarregamento a quente).
+  if (current) return current;
   rawHandle = await SQLite.openDatabaseAsync(name);
   current = wrapExpoDb(rawHandle);
   await migrate(current);
