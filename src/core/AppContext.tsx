@@ -62,7 +62,6 @@ export function AppProvider({ children, onReady }: { children: ReactNode; onRead
         processor: createProcessor({
           db: opened,
           ai: () => aiRef.current,
-          onExtracted: (i) => console.log('[extração]', i.createdAt, JSON.stringify(i.text.slice(0, 80)), JSON.stringify(i.extraction)),
           onError: ({ step, error }) =>
             console.warn(
               `[fila] ${step} falhou:`,

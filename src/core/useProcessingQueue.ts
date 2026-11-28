@@ -24,7 +24,6 @@ export function useProcessingQueue(processor: Processor | null, onProcessed: () 
       try {
         const r = await processor.runOnce();
         const pendingCount = await processor.pendingCount();
-        console.log('[fila] rodada:', JSON.stringify(r), 'pendentes:', pendingCount);
         // Só afirma "sem conexão" se o Android confirmar que não há internet.
         let online = false;
         if (r.paused === 'network') {
@@ -46,7 +45,6 @@ export function useProcessingQueue(processor: Processor | null, onProcessed: () 
     // Ao reconectar, o Android avisa "conectado" antes de a internet responder: tenta já e de novo em 3 s e 10 s.
     let retries: ReturnType<typeof setTimeout>[] = [];
     const netSub = addNetworkStateListener((s) => {
-      console.log('[rede]', JSON.stringify(s));
       if (!s.isConnected || s.isInternetReachable === false) return;
       retries.forEach(clearTimeout);
       kick();

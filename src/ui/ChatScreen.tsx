@@ -103,10 +103,7 @@ export function ChatScreen({ conversationId: initialId }: { conversationId: stri
     const push = () => setItems((prev) => [...prev.filter((i) => i.kind !== 'stream'), { ...stream, proposals: [...stream.proposals] }]);
     push();
     try {
-      for await (const ev of sendMessage(
-        { db, llm: ai.llm, embedder: ai.embedder, processor, log: console.log },
-        { conversationId: convId, text },
-      )) {
+      for await (const ev of sendMessage({ db, llm: ai.llm, embedder: ai.embedder, processor }, { conversationId: convId, text })) {
         if (ev.type === 'conversation') {
           convId = ev.conversationId;
           setConversationId(convId);
