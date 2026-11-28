@@ -68,6 +68,7 @@ export default function NotesScreen() {
     kickQueue();
     const later = what === 'voz' ? 'Vai ser transcrita' : 'Vai ser organizada';
     if (queueStatus.paused === 'network') toast('Nota salva', { description: `${later} quando a internet voltar.` });
+    else if (queueStatus.paused === 'unreachable') toast('Nota salva', { description: `${later} assim que a OpenAI responder.` });
     else if (queueStatus.paused) toast('Nota salva', { description: `${later} quando a chave da OpenAI estiver configurada.` });
   };
 

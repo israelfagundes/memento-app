@@ -29,7 +29,11 @@ export function QueueBanner({ status }: { status: QueueStatus }) {
         backgroundColor: colors.surface,
       }}
     >
-      <MaterialIcons name={status.paused === 'network' ? 'cloud-off' : 'vpn-key'} size={18} color={colors.text} />
+      <MaterialIcons
+        name={status.paused === 'network' ? 'cloud-off' : status.paused === 'unreachable' ? 'sync-problem' : 'vpn-key'}
+        size={18}
+        color={colors.text}
+      />
       <Text style={[type.small, { color: colors.text, flex: 1 }]}>
         {text}
         {toSettings ? <Text style={{ fontWeight: '600' }}> Abrir Configurações</Text> : null}

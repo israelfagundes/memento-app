@@ -1,9 +1,8 @@
 import { MaterialIcons } from '@expo/vector-icons';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 
-import type { RunResult } from '@/domain/queue';
 import type { Note } from '@/domain/types';
-import { noteStatusLabel } from '@/lib/noteStatus';
+import { noteStatusLabel, type DisplayPaused } from '@/lib/noteStatus';
 import { space, type } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
 
@@ -14,7 +13,7 @@ export function NoteRow({
   onRetry,
 }: {
   note: Note;
-  paused: RunResult['paused'];
+  paused: DisplayPaused;
   onPress: () => void;
   onRetry: () => void;
 }) {
@@ -45,7 +44,11 @@ export function NoteRow({
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
             {status.kind === 'working' ? <ActivityIndicator size="small" color={colors.textMuted} /> : null}
             {status.kind === 'waiting' ? (
-              <MaterialIcons name={paused === 'network' ? 'cloud-off' : 'vpn-key'} size={14} color={colors.textMuted} />
+              <MaterialIcons
+                name={paused === 'network' ? 'cloud-off' : paused === 'unreachable' ? 'sync-problem' : 'vpn-key'}
+                size={14}
+                color={colors.textMuted}
+              />
             ) : null}
             <Text numberOfLines={1} style={[type.small, { color: failed ? colors.danger : colors.textMuted, flexShrink: 1 }]}>
               {status.text}

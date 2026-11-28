@@ -1,8 +1,9 @@
-import { addNetworkStateListener } from 'expo-network';
+import { addNetworkStateListener, getNetworkStateAsync } from 'expo-network';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
 import type { Processor } from '@/domain/queue';
+import { displayPaused } from '@/lib/noteStatus';
 
 import type { QueueStatus } from './AppContext';
 
@@ -24,7 +25,13 @@ export function useProcessingQueue(processor: Processor | null, onProcessed: () 
         const r = await processor.runOnce();
         const pendingCount = await processor.pendingCount();
         console.log('[fila] rodada:', JSON.stringify(r), 'pendentes:', pendingCount);
-        setStatus({ paused: r.paused, pendingCount });
+        // Só afirma "sem conexão" se o Android confirmar que não há internet.
+        let online = false;
+        if (r.paused === 'network') {
+          const net = await getNetworkStateAsync().catch(() => null);
+          online = !!net?.isConnected && net.isInternetReachable !== false;
+        }
+        setStatus({ paused: displayPaused(r.paused, online), pendingCount });
         if (r.attempted > 0) onProcessedRef.current();
       } catch (e) {
         console.warn('[fila] erro inesperado', e);

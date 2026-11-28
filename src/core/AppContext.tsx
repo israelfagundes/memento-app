@@ -5,14 +5,15 @@ import { createOpenAI } from '@/ai/openai/index';
 import type { AiClients } from '@/ai/ports';
 import { openExpoDb } from '@/db/expo';
 import type { SqlDb } from '@/db/types';
-import { createProcessor, type Processor, type RunResult } from '@/domain/queue';
+import { createProcessor, type Processor } from '@/domain/queue';
+import type { DisplayPaused } from '@/lib/noteStatus';
 import { ThemePrefContext, type ThemePref } from '@/theme/useTheme';
 
 import * as settings from './settings';
 import { useProcessingQueue } from './useProcessingQueue';
 
 export interface QueueStatus {
-  paused: RunResult['paused'];
+  paused: DisplayPaused;
   pendingCount: number;
 }
 
